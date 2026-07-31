@@ -50,6 +50,29 @@ function hide(): void {
 
 hide()
 
+// File drag-and-drop guard. Electron pumps drag updates far faster than real
+// browsers (~5ms vs ~350ms between hit tests), and each update re-targets
+// between Gmail's "Drop files here" overlay and the element under it. The
+// resulting dragenter/dragleave storm (the visible flicker) breaks Gmail's
+// drag state machine: dragover is never accepted, the drop event never fires,
+// and macOS bounces the file back. Swallowing the spurious intra-page
+// dragleaves keeps the overlay stable so the drop lands (Gmail's drop handler
+// itself works fine here — verified). Genuine exits still pass: Chromium
+// reports those at 0,0 or outside the viewport.
+window.addEventListener(
+  'dragleave',
+  (e) => {
+    if (!e.dataTransfer?.types.includes('Files')) return // only file drags flicker
+    const inside =
+      e.clientX > 0 &&
+      e.clientY > 0 &&
+      e.clientX < window.innerWidth &&
+      e.clientY < window.innerHeight
+    if (inside) e.stopImmediatePropagation()
+  },
+  { capture: true },
+)
+
 // Two-finger trackpad swipe = history back/forward, like Safari. Electron
 // removed the native scroll-touch events, so we rebuild the gesture from
 // wheel deltas: accumulate horizontal movement, but only when nothing under
