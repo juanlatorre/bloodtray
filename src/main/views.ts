@@ -4,6 +4,7 @@ import {
   clipboard,
   Menu,
   MenuItemConstructorOptions,
+  Notification,
   Session,
   session,
   shell,
@@ -107,9 +108,21 @@ const configuredSessions = new WeakSet<Session>()
 function configureSession(ses: Session): void {
   if (configuredSessions.has(ses)) return
   configuredSessions.add(ses)
-  // Attachments go straight to ~/Downloads, like a browser
+  // Attachments go straight to ~/Downloads, like a browser. On success the
+  // Dock's Downloads stack bounces (Chrome-style); failures get a notification.
   ses.on('will-download', (_event, item) => {
-    item.setSavePath(dedupPath(app.getPath('downloads'), item.getFilename()))
+    const savePath = dedupPath(app.getPath('downloads'), item.getFilename())
+    item.setSavePath(savePath)
+    item.once('done', (_doneEvent, state) => {
+      if (state === 'completed') {
+        app.dock?.downloadFinished(savePath)
+      } else if (state === 'interrupted' && Notification.isSupported()) {
+        new Notification({
+          title: 'Download failed',
+          body: path.basename(savePath),
+        }).show()
+      }
+    })
   })
   // The global UA is Firefox (see main.ts), but Chromium still sends Sec-CH-UA
   // client hints that reveal "Chromium" and expose the real engine to Google's
