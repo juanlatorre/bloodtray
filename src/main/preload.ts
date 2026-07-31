@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld('tray', {
     ipcRenderer.send('account-tooltip', payload),
   donate: () => ipcRenderer.send('donate'),
   openApp: (app: string) => ipcRenderer.send('open-app', app),
+  selectTab: (tab: string) => ipcRenderer.send('select-tab', tab),
+  closeTab: (tab: string) => ipcRenderer.send('close-tab', tab),
   updateOpen: () => ipcRenderer.send('update-open'),
   updateDismiss: () => ipcRenderer.send('update-dismiss'),
 })
