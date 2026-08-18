@@ -6,6 +6,7 @@ import {
   Menu,
   MenuItemConstructorOptions,
   nativeImage,
+  Notification,
   session,
   shell,
   WebContents,
@@ -15,7 +16,7 @@ import { randomUUID } from 'crypto'
 import * as fs from 'fs'
 import * as path from 'path'
 import { Account, ConfigData, loadConfig, saveConfig } from './config'
-import { fetchUnread } from './polling'
+import { FeedMessage, fetchUnread } from './polling'
 import { DMG_URL, fetchLatestVersion, isNewer, RELEASE_URL } from './updates'
 import { AppId, SIDEBAR_WIDTH, TabId, TOP_BAR_HEIGHT, ViewManager } from './views'
 import { updateBadges } from './badges'
@@ -111,6 +112,7 @@ function pushState(): void {
       ? { open: views.openTabs(activeId), active: views.activeTabOf(activeId) }
       : null
   win?.webContents.send('state', { accounts, update, tabs })
+  sendSettingsState() // keep the settings window's account list fresh
   updateBadges(
     accounts.map((a) => ({
       id: a.id,
@@ -188,6 +190,41 @@ function cycleAccount(direction: 1 | -1): void {
   selectAccount(ids[(current + direction + ids.length) % ids.length])
 }
 
+// Unread message ids per account, as of the last successful poll. No entry =
+// not polled yet: that first poll only primes the set, so launching the app
+// never fires a burst of notifications for mail that was already there.
+const seenMail = new Map<string, Set<string>>()
+
+function notifyNewMail(account: Account, fresh: FeedMessage[]): void {
+  if (!Notification.isSupported()) return
+  const openMessage = (link: string | null): void => {
+    win?.show()
+    selectAccount(account.id)
+    views?.selectTab(account.id, 'gmail')
+    if (link) void views?.get(account.id)?.webContents.loadURL(link)
+  }
+  // A burst (first mail after a weekend, a busy list) collapses into one
+  // summary notification instead of spamming the notification center
+  if (fresh.length > 3) {
+    const n = new Notification({
+      title: account.email ?? account.name,
+      body: `${fresh.length} new emails`,
+    })
+    n.on('click', () => openMessage(null))
+    n.show()
+    return
+  }
+  for (const message of fresh) {
+    const n = new Notification({
+      title: message.from || (account.email ?? account.name),
+      subtitle: account.email ?? undefined, // macOS-only; ignored elsewhere
+      body: message.subject || '(no subject)',
+    })
+    n.on('click', () => openMessage(message.link))
+    n.show()
+  }
+}
+
 // Polls one account's feed and updates its status. Returns whether anything changed.
 async function pollAccount(account: Account): Promise<boolean> {
   if (!views) return false
@@ -200,6 +237,12 @@ async function pollAccount(account: Account): Promise<boolean> {
     if (st.unread !== result.count || st.authError) changed = true
     st.unread = result.count
     st.authError = false
+    const seen = seenMail.get(account.id)
+    seenMail.set(account.id, new Set(result.messages.map((m) => m.id)))
+    if (seen && config.notifications && account.notify !== false && account.email) {
+      const fresh = result.messages.filter((m) => !seen.has(m.id))
+      if (fresh.length) notifyNewMail(account, fresh)
+    }
     if (!account.email && result.email) {
       account.email = result.email
       account.name = result.email.split('@')[0]
@@ -616,6 +659,44 @@ function hideFindBar(): void {
   view?.webContents.focus()
 }
 
+// Settings window: a regular titled window, singleton, one tab for now
+// (Notifications). State is pushed to it on load and after every change.
+let settingsWin: BrowserWindow | null = null
+
+function sendSettingsState(): void {
+  if (!settingsWin || settingsWin.isDestroyed()) return
+  settingsWin.webContents.send('settings-state', {
+    notifications: config.notifications,
+    accounts: config.accounts.map((a) => ({
+      id: a.id,
+      label: a.email ?? a.name,
+      color: a.color,
+      photoUrl: a.photoUrl ?? null,
+      notify: a.notify !== false,
+    })),
+  })
+}
+
+function showSettings(): void {
+  if (settingsWin && !settingsWin.isDestroyed()) {
+    settingsWin.show()
+    return
+  }
+  settingsWin = new BrowserWindow({
+    width: 440,
+    height: 400,
+    title: 'Settings',
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js') },
+  })
+  settingsWin.webContents.on('did-finish-load', sendSettingsState)
+  settingsWin.on('closed', () => (settingsWin = null))
+  void settingsWin.loadFile(path.join(__dirname, '../sidebar/settings.html'))
+}
+
 async function pollTick(force = false): Promise<void> {
   if (!views) return
   const now = Date.now()
@@ -700,6 +781,12 @@ function buildMenu(): void {
       label: app.name,
       submenu: [
         { role: 'about' },
+        { type: 'separator' },
+        {
+          label: 'Settings…',
+          accelerator: 'CmdOrCtrl+,',
+          click: () => showSettings(),
+        },
         { type: 'separator' },
         {
           label: 'Check for Updates…',
@@ -971,6 +1058,26 @@ void app.whenReady().then(() => {
   })
   ipcMain.on('update-open', () => {
     if (availableUpdate) void showUpdateDialog(availableUpdate)
+  })
+  // Lets the user verify the macOS notification permission from Settings:
+  // if this one doesn't show up, the system is blocking us (not our logic)
+  ipcMain.on('test-notification', () => {
+    new Notification({
+      title: 'GTray',
+      body: 'Notifications are working. New mail will show up like this.',
+    }).show()
+  })
+  ipcMain.on('set-notifications', (_event, on: boolean) => {
+    config.notifications = on
+    saveConfig(config)
+    sendSettingsState()
+  })
+  ipcMain.on('set-account-notify', (_event, id: string, on: boolean) => {
+    const account = config.accounts.find((a) => a.id === id)
+    if (!account) return
+    account.notify = on
+    saveConfig(config)
+    sendSettingsState()
   })
   ipcMain.on('update-dismiss', () => {
     config.dismissedUpdateVersion = availableUpdate

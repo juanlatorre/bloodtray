@@ -11,6 +11,7 @@ export interface Account {
   imported?: boolean // EXPERIMENT: session was imported from Chrome, not logged in here
   importedAt?: string // ISO timestamp of that import
   zoomLevel?: number // page zoom (Chromium levels, factor = 1.2^level); unset = 100%
+  notify?: boolean // per-account opt-out while the global notifications switch is on; unset = on
 }
 
 export interface WindowState {
@@ -26,6 +27,7 @@ export interface ConfigData {
   windowState: WindowState
   updateCheck: boolean // daily version check against gtray.app
   dismissedUpdateVersion: string | null // "Update available" closed for this version
+  notifications: boolean // global new-mail notifications switch (off by default)
 }
 
 const DEFAULTS: ConfigData = {
@@ -34,6 +36,7 @@ const DEFAULTS: ConfigData = {
   windowState: { width: 1280, height: 860 },
   updateCheck: true,
   dismissedUpdateVersion: null,
+  notifications: false,
 }
 
 function configPath(): string {

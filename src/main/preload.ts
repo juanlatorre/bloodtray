@@ -17,6 +17,16 @@ contextBridge.exposeInMainWorld('tray', {
   updateDismiss: () => ipcRenderer.send('update-dismiss'),
 })
 
+// API for the settings window (settings.html)
+contextBridge.exposeInMainWorld('settings', {
+  onState: (callback: (state: unknown) => void) => {
+    ipcRenderer.on('settings-state', (_event, state) => callback(state))
+  },
+  setNotifications: (on: boolean) => ipcRenderer.send('set-notifications', on),
+  setAccountNotify: (id: string, on: boolean) => ipcRenderer.send('set-account-notify', id, on),
+  testNotification: () => ipcRenderer.send('test-notification'),
+})
+
 // API for the find-on-page bar (findbar.html, a small focusable child window)
 contextBridge.exposeInMainWorld('findbar', {
   query: (text: string) => ipcRenderer.send('find-query', text),
