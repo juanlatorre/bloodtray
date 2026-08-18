@@ -10,12 +10,19 @@ interface AccountState {
   pending: boolean
 }
 
-type TabId = 'gmail' | 'calendar' | 'meet' | 'drive'
+type AppId = 'calendar' | 'meet' | 'drive' | 'docs' | 'sheets' | 'slides'
+
+interface TabInfo {
+  id: string
+  app: 'gmail' | AppId
+  // Document tabs carry the page title; gmail/app-home tabs use TAB_LABELS
+  title: string | null
+}
 
 interface State {
   accounts: AccountState[]
   update: { version: string } | null
-  tabs: { open: TabId[]; active: TabId } | null
+  tabs: { open: TabInfo[]; active: string } | null
 }
 
 interface TrayApi {
@@ -25,9 +32,9 @@ interface TrayApi {
   accountMenu: (id: string) => void
   accountTooltip: (payload: { text: string; y: number } | null) => void
   donate: () => void
-  openApp: (app: 'calendar' | 'meet' | 'drive') => void
-  selectTab: (tab: TabId) => void
-  closeTab: (tab: TabId) => void
+  openApp: (app: AppId) => void
+  selectTab: (tab: string) => void
+  closeTab: (tab: string) => void
   updateOpen: () => void
   updateDismiss: () => void
 }
@@ -48,12 +55,12 @@ addEl.addEventListener('click', () => window.tray.add())
 const donateEl = document.getElementById('donate') as HTMLElement
 donateEl.addEventListener('click', () => window.tray.donate())
 
-const calendarEl = document.getElementById('open-calendar') as HTMLElement
-const meetEl = document.getElementById('open-meet') as HTMLElement
-const driveEl = document.getElementById('open-drive') as HTMLElement
-calendarEl.addEventListener('click', () => window.tray.openApp('calendar'))
-meetEl.addEventListener('click', () => window.tray.openApp('meet'))
-driveEl.addEventListener('click', () => window.tray.openApp('drive'))
+const appButtons: [AppId, HTMLElement][] = (
+  ['calendar', 'meet', 'drive', 'docs', 'sheets', 'slides'] as const
+).map((app) => [app, document.getElementById(`open-${app}`) as HTMLElement])
+for (const [app, button] of appButtons) {
+  button.addEventListener('click', () => window.tray.openApp(app))
+}
 
 const updateEl = document.getElementById('update') as HTMLElement
 const updateGoEl = document.getElementById('update-go') as HTMLElement
@@ -121,16 +128,17 @@ window.tray.onState((state) => {
   renderTabs(active ? (active.email ?? active.name) : '', state.tabs)
   emptyEl.style.display = state.accounts.length ? 'none' : 'flex'
   // App shortcuts only make sense with an account to open them for
-  calendarEl.classList.toggle('hidden', !active)
-  meetEl.classList.toggle('hidden', !active)
-  driveEl.classList.toggle('hidden', !active)
+  for (const [, button] of appButtons) button.classList.toggle('hidden', !active)
 })
 
-const TAB_LABELS: Record<TabId, string> = {
+const TAB_LABELS: Record<'gmail' | AppId, string> = {
   gmail: 'Gmail',
   calendar: 'Calendar',
   meet: 'Meet',
   drive: 'Drive',
+  docs: 'Docs',
+  sheets: 'Sheets',
+  slides: 'Slides',
 }
 
 function renderTabs(accountTitle: string, tabs: State['tabs']): void {
@@ -145,26 +153,28 @@ function renderTabs(accountTitle: string, tabs: State['tabs']): void {
   }
   for (const tab of tabs.open) {
     const button = document.createElement('button')
-    button.className = 'tab' + (tab === tabs.active ? ' active' : '')
-    if (tab !== 'gmail') {
+    button.className = 'tab' + (tab.id === tabs.active ? ' active' : '')
+    if (tab.app !== 'gmail') {
       const icon = document.createElement('img')
-      icon.src = `${tab}.svg`
+      icon.src = `${tab.app}.svg`
       icon.alt = ''
       button.appendChild(icon)
     }
-    button.appendChild(
-      document.createTextNode(tab === 'gmail' ? accountTitle : TAB_LABELS[tab]),
-    )
-    button.title = TAB_LABELS[tab]
-    button.addEventListener('click', () => window.tray.selectTab(tab))
-    if (tab !== 'gmail') {
+    const text = tab.app === 'gmail' ? accountTitle : (tab.title ?? TAB_LABELS[tab.app])
+    const label = document.createElement('span')
+    label.className = 'label'
+    label.textContent = text
+    button.appendChild(label)
+    button.title = text
+    button.addEventListener('click', () => window.tray.selectTab(tab.id))
+    if (tab.id !== 'gmail') {
       const close = document.createElement('span')
       close.className = 'close'
       close.textContent = '✕'
-      close.title = `Close ${TAB_LABELS[tab]}`
+      close.title = `Close ${text}`
       close.addEventListener('click', (event) => {
         event.stopPropagation()
-        window.tray.closeTab(tab)
+        window.tray.closeTab(tab.id)
       })
       button.appendChild(close)
     }

@@ -59,21 +59,39 @@ function isGoogleHost(url: string): boolean {
 
 // Popups that must stay inside GTray because they need the account's session
 // cookies: Gmail's own windows (compose pop-out, print, show original),
-// attachment viewers on googleusercontent, Calendar, and login popups. Meet
-// gets its own real-Chrome window (see isMeetHost). Links to anything else —
-// including other Google products like Drive or YouTube — open in the
-// default browser.
+// attachment viewers on googleusercontent, Calendar, the Docs editors
+// (Docs/Sheets/Slides — otherwise a document clicked in the Drive tab lands
+// in the default browser, likely signed out), and login popups. Meet gets its
+// own real-Chrome window (see isMeetHost). Links to anything else — including
+// other Google products like YouTube — open in the default browser.
 function isSessionPopup(url: string): boolean {
   try {
     const host = new URL(url).hostname
     return (
       host === 'mail.google.com' ||
       host === 'calendar.google.com' ||
+      host === 'docs.google.com' ||
       host === 'accounts.google.com' ||
       /(^|\.)googleusercontent\.com$/.test(host)
     )
   } catch {
     return false
+  }
+}
+
+// Documents on docs.google.com map to the editor app that should host them.
+// Anything else on that host (Forms, and the editors' own auxiliary popups)
+// falls through to the isSessionPopup window instead.
+function docTabFor(url: string): AppId | null {
+  try {
+    const u = new URL(url)
+    if (u.hostname !== 'docs.google.com') return null
+    if (u.pathname.startsWith('/document')) return 'docs'
+    if (u.pathname.startsWith('/spreadsheets')) return 'sheets'
+    if (u.pathname.startsWith('/presentation')) return 'slides'
+    return null
+  } catch {
+    return null
   }
 }
 
@@ -195,7 +213,12 @@ function attachContextMenu(wc: WebContents): void {
   })
 }
 
-export function wireGmailContents(wc: WebContents, chrome = false, popup = false): void {
+export function wireGmailContents(
+  wc: WebContents,
+  chrome = false,
+  popup = false,
+  openDoc?: (app: AppId, url: string) => void,
+): void {
   attachContextMenu(wc)
   wc.setWindowOpenHandler(({ url }) => {
     const target = unwrapRedirect(url)
@@ -203,6 +226,14 @@ export function wireGmailContents(wc: WebContents, chrome = false, popup = false
     // disguise: give them a real-Chrome window instead of a regular popup
     if (!chrome && isMeetHost(target)) {
       openAppWindow(wc.session, target)
+      return { action: 'deny' }
+    }
+    // Docs/Sheets/Slides documents (clicked in Drive, Gmail, or another tab)
+    // → the matching editor tab of the account, not a separate window.
+    // Views without an account tab to target (openAppWindow) fall through.
+    const docTab = openDoc && docTabFor(target)
+    if (openDoc && docTab) {
+      openDoc(docTab, target)
       return { action: 'deny' }
     }
     // Gmail popups (Compose, print) and login popups → own window
@@ -231,7 +262,7 @@ export function wireGmailContents(wc: WebContents, chrome = false, popup = false
   })
   wc.on('did-create-window', (child) => {
     if (chrome) child.webContents.setUserAgent(CHROME_UA)
-    wireGmailContents(child.webContents, chrome, true)
+    wireGmailContents(child.webContents, chrome, true, openDoc)
   })
   wc.on('will-navigate', (event, url) => {
     if (!isGoogleHost(url)) {
@@ -264,17 +295,52 @@ export function openAppWindow(ses: Session, url: string): BrowserWindow {
   return win
 }
 
-export type TabId = 'gmail' | 'calendar' | 'meet' | 'drive'
+// Google apps that can open as tabs next to the inbox
+export type AppId = 'calendar' | 'meet' | 'drive' | 'docs' | 'sheets' | 'slides'
+// A tab key: 'gmail', an AppId (that app's home page, one per app), or
+// '<app>:<n>' (an editor document; each document gets its own tab)
+export type TabId = string
+
+export interface TabInfo {
+  id: TabId
+  app: 'gmail' | AppId
+  // Document tabs are labeled with the page title (null until it loads);
+  // gmail/app-home tabs use the sidebar's static labels
+  title: string | null
+}
+
+// "Q3 plan - Google Sheets" -> "Q3 plan": the product suffix is redundant in
+// a tab that already shows the product icon. Localized titles keep the same
+// trailing " - <product>" shape, so the same trim works.
+function docTitle(title: string): string | null {
+  const trimmed = title.replace(/\s[-–—]\s[^-–—]*$/, '').trim()
+  return trimmed || null
+}
 
 export class ViewManager {
   // Per account: its open tabs. 'gmail' always exists; app tabs are created
   // on demand and closable. Tabs are ephemeral (not persisted across runs).
-  private tabs = new Map<string, Map<TabId, WebContentsView>>()
+  private tabs = new Map<string, Map<TabId, { view: WebContentsView; app: 'gmail' | AppId }>>()
   private activeTab = new Map<string, TabId>()
   private activeId: string | null = null
+  private docSerial = 0 // unique suffix for document tab keys
 
-  constructor(private win: BrowserWindow) {
+  constructor(
+    private win: BrowserWindow,
+    // Fired when a view changes the tab strip on its own (a document click,
+    // a title arriving), so the sidebar can re-render
+    private onTabsChanged?: () => void,
+  ) {
     win.on('resize', () => this.layout())
+  }
+
+  // Doc-click handler for an account's views: route the document into its
+  // own editor tab and refresh the tab strip
+  private docOpener(accountId: string): (app: AppId, url: string) => void {
+    return (app, url) => {
+      this.openDoc(accountId, app, url)
+      this.onTabsChanged?.()
+    }
   }
 
   sessionFor(id: string): Session {
@@ -296,7 +362,7 @@ export class ViewManager {
         sandbox: false,
       },
     })
-    wireGmailContents(view.webContents)
+    wireGmailContents(view.webContents, false, false, this.docOpener(id))
     view.webContents.on('page-title-updated', onActivity)
 
     // EXPERIMENT: detect Google's "This browser or app may not be secure" block
@@ -329,7 +395,7 @@ export class ViewManager {
     void view.webContents.loadURL(GMAIL_URL)
     view.setVisible(false)
     this.win.contentView.addChildView(view)
-    this.tabs.set(id, new Map([['gmail', view]]))
+    this.tabs.set(id, new Map([['gmail', { view, app: 'gmail' as const }]]))
     this.activeTab.set(id, 'gmail')
     return view
   }
@@ -341,18 +407,22 @@ export class ViewManager {
   }
 
   get(id: string): WebContentsView | undefined {
-    return this.tabs.get(id)?.get('gmail')
+    return this.tabs.get(id)?.get('gmail')?.view
   }
 
   // The visible view: the active account's active tab
   active(): WebContentsView | undefined {
     if (!this.activeId) return undefined
     const tab = this.activeTab.get(this.activeId) ?? 'gmail'
-    return this.tabs.get(this.activeId)?.get(tab)
+    return this.tabs.get(this.activeId)?.get(tab)?.view
   }
 
-  openTabs(id: string): TabId[] {
-    return Array.from(this.tabs.get(id)?.keys() ?? [])
+  openTabs(id: string): TabInfo[] {
+    return Array.from(this.tabs.get(id)?.entries() ?? [], ([key, tab]) => ({
+      id: key,
+      app: tab.app,
+      title: key.includes(':') ? docTitle(tab.view.webContents.getTitle()) : null,
+    }))
   }
 
   activeTabOf(id: string): TabId {
@@ -364,25 +434,54 @@ export class ViewManager {
     this.refreshVisibility()
   }
 
-  // Opens a Google app (Calendar, Meet, Drive) as a tab of the account,
-  // presenting as real Chrome (no Firefox disguise — Meet refuses to start
-  // calls under it, see CHROME_UA). Reselects the tab if it is already open.
-  openTab(accountId: string, tab: TabId, url: string): void {
+  // Opens a Google app's home (Calendar, Drive, an editor…) as a singleton
+  // tab of the account. Reselects it if it is already open.
+  openTab(accountId: string, app: AppId, url: string): void {
     const accountTabs = this.tabs.get(accountId)
     if (!accountTabs) return
-    if (!accountTabs.has(tab)) {
-      const view = new WebContentsView({
-        webPreferences: { session: this.sessionFor(accountId) },
-      })
-      view.webContents.setUserAgent(CHROME_UA)
-      wireGmailContents(view.webContents, true)
-      void view.webContents.loadURL(url)
-      view.setVisible(false)
-      this.win.contentView.addChildView(view)
-      accountTabs.set(tab, view)
-    }
-    this.activeTab.set(accountId, tab)
+    if (!accountTabs.has(app)) this.createTab(accountId, app, app, url)
+    this.activeTab.set(accountId, app)
     this.refreshVisibility()
+  }
+
+  // A clicked document gets its own tab; clicking one that is already open
+  // focuses its tab instead of duplicating it (matched by the /d/<id> part
+  // of the URL, which survives the editor's own #gid-style navigation).
+  private openDoc(accountId: string, app: AppId, url: string): void {
+    const accountTabs = this.tabs.get(accountId)
+    if (!accountTabs) return
+    const docId = /\/d\/[^/?#]+/.exec(url)?.[0]
+    if (docId) {
+      for (const [key, tab] of accountTabs) {
+        if (tab.view.webContents.getURL().includes(docId)) {
+          this.activeTab.set(accountId, key)
+          this.refreshVisibility()
+          return
+        }
+      }
+    }
+    const key = `${app}:${++this.docSerial}`
+    this.createTab(accountId, key, app, url)
+    this.activeTab.set(accountId, key)
+    this.refreshVisibility()
+  }
+
+  // All app/document tabs present as real Chrome (no Firefox disguise — Meet
+  // refuses to start calls under it, see CHROME_UA).
+  private createTab(accountId: string, key: TabId, app: AppId, url: string): void {
+    const accountTabs = this.tabs.get(accountId)
+    if (!accountTabs) return
+    const view = new WebContentsView({
+      webPreferences: { session: this.sessionFor(accountId) },
+    })
+    view.webContents.setUserAgent(CHROME_UA)
+    wireGmailContents(view.webContents, true, false, this.docOpener(accountId))
+    // Document tabs are labeled with the page title, which arrives after load
+    view.webContents.on('page-title-updated', () => this.onTabsChanged?.())
+    void view.webContents.loadURL(url)
+    view.setVisible(false)
+    this.win.contentView.addChildView(view)
+    accountTabs.set(key, { view, app })
   }
 
   selectTab(accountId: string, tab: TabId): void {
@@ -395,19 +494,25 @@ export class ViewManager {
   closeTab(accountId: string, tab: TabId): void {
     if (tab === 'gmail') return // the inbox is not closable
     const accountTabs = this.tabs.get(accountId)
-    const view = accountTabs?.get(tab)
+    const view = accountTabs?.get(tab)?.view
     if (!accountTabs || !view) return
+    // Like a browser: closing the active tab activates its right neighbor,
+    // falling back to the left one (the inbox is the leftmost tab)
+    if (this.activeTab.get(accountId) === tab) {
+      const keys = Array.from(accountTabs.keys())
+      const i = keys.indexOf(tab)
+      this.activeTab.set(accountId, keys[i + 1] ?? keys[i - 1] ?? 'gmail')
+    }
     this.win.contentView.removeChildView(view)
     view.webContents.close()
     accountTabs.delete(tab)
-    if (this.activeTab.get(accountId) === tab) this.activeTab.set(accountId, 'gmail')
     this.refreshVisibility()
   }
 
   private refreshVisibility(): void {
     for (const [accountId, accountTabs] of this.tabs) {
       const visibleTab = accountId === this.activeId ? this.activeTab.get(accountId) : null
-      for (const [tabId, view] of accountTabs) view.setVisible(tabId === visibleTab)
+      for (const [tabId, tab] of accountTabs) tab.view.setVisible(tabId === visibleTab)
     }
     this.layout()
     this.active()?.webContents.focus()
@@ -428,7 +533,7 @@ export class ViewManager {
   destroy(id: string): void {
     const accountTabs = this.tabs.get(id)
     if (!accountTabs) return
-    for (const view of accountTabs.values()) {
+    for (const { view } of accountTabs.values()) {
       this.win.contentView.removeChildView(view)
       view.webContents.close()
     }

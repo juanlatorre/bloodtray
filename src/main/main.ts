@@ -17,7 +17,7 @@ import * as path from 'path'
 import { Account, ConfigData, loadConfig, saveConfig } from './config'
 import { fetchUnread } from './polling'
 import { DMG_URL, fetchLatestVersion, isNewer, RELEASE_URL } from './updates'
-import { SIDEBAR_WIDTH, TabId, TOP_BAR_HEIGHT, ViewManager } from './views'
+import { AppId, SIDEBAR_WIDTH, TabId, TOP_BAR_HEIGHT, ViewManager } from './views'
 import { updateBadges } from './badges'
 import {
   applyCookies,
@@ -35,10 +35,13 @@ const POLL_PENDING_MS = 5_000 // freshly added account: detect the login quickly
 const UPDATE_CHECK_MS = 24 * 60 * 60 * 1000 // daily
 const DONATION_URL = 'https://ko-fi.com/matias_sanchez'
 // Google apps openable from the topbar as tabs of the active account
-const APP_URLS: Partial<Record<TabId, string>> = {
+const APP_URLS: Record<AppId, string> = {
   calendar: 'https://calendar.google.com/',
   meet: 'https://meet.google.com/',
   drive: 'https://drive.google.com/',
+  docs: 'https://docs.google.com/document/',
+  sheets: 'https://docs.google.com/spreadsheets/',
+  slides: 'https://docs.google.com/presentation/',
 }
 
 app.setName('GTray')
@@ -765,7 +768,32 @@ function buildMenu(): void {
             ] as MenuItemConstructorOptions[])
           : []),
         { type: 'separator' },
-        { role: 'close' },
+        {
+          label: 'Close',
+          accelerator: 'CmdOrCtrl+W',
+          // Tab-aware close: an open app/document tab closes first; with only
+          // the inbox left, the window closes (which on macOS hides it)
+          click: () => {
+            const focused = BrowserWindow.getFocusedWindow()
+            if (focused === findWin) {
+              hideFindBar()
+              return
+            }
+            // Popups (compose, login, …) close like any window
+            if (focused && focused !== win) {
+              focused.close()
+              return
+            }
+            const id = config.activeAccountId
+            const tab = id ? views?.activeTabOf(id) : undefined
+            if (id && views && tab && tab !== 'gmail') {
+              views.closeTab(id, tab)
+              pushState()
+            } else {
+              win?.close()
+            }
+          },
+        },
       ],
     },
     { role: 'editMenu' },
@@ -868,7 +896,7 @@ function createWindow(): void {
   })
   void win.loadFile(path.join(__dirname, '../sidebar/index.html'))
 
-  views = new ViewManager(win)
+  views = new ViewManager(win, pushState)
   for (const account of config.accounts) {
     status.set(account.id, { unread: 0, authError: false, lastPoll: 0 })
     const view = views.create(
@@ -924,7 +952,7 @@ void app.whenReady().then(() => {
   ipcMain.on('select-account', (_event, id: string) => selectAccount(id))
   ipcMain.on('add-account', () => addAccount())
   ipcMain.on('donate', () => void shell.openExternal(DONATION_URL))
-  ipcMain.on('open-app', (_event, appId: TabId) => {
+  ipcMain.on('open-app', (_event, appId: AppId) => {
     const url = APP_URLS[appId]
     if (url && config.activeAccountId) {
       views?.openTab(config.activeAccountId, appId, url)

@@ -241,6 +241,13 @@ body {
   width: auto;
   display: block;
 }
+/* Document tabs carry real titles; keep them from eating the strip */
+.tab .label {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .tab .close {
   margin: -2px -4px -2px 0;
