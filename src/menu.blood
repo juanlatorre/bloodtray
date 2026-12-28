@@ -10,15 +10,17 @@ pub enum Command {
     Select, Next, Previous
     ReloadInbox, RemoveAccount
     OpenLink, SaveImage
+    ToggleCompact
 }
 
-const COMMANDS: [Command; 26] = [
+const COMMANDS: [Command; 27] = [
     .Settings, .CheckUpdates, .ToggleUpdates
     .AddAccount, .Print, .ChromeSignIn, .RemoveImported, .ImportLog, .Close
     .Find, .ZoomIn, .ZoomOut, .ActualSize, .Back, .Forward, .Reload, .ForceReload, .OpenInBrowser, .DevTools
     .Select, .Next, .Previous
     .ReloadInbox, .RemoveAccount
     .OpenLink, .SaveImage
+    .ToggleCompact
 ]
 
 /// More than there are commands: a tag is `serial * TAG_BASE + command`.
@@ -84,7 +86,7 @@ priv fn add_submenu(menu: bloodtray.mac.Obj, title: str) -> bloodtray.mac.Obj ne
 
 /// What the menu bar depends on.
 priv fn World.menu_state(w: World) -> str {
-    let out = "${w.app.config.active_account_id.clone() ?? ""}|${w.app.config.update_check}"
+    let out = "${w.app.config.active_account_id.clone() ?? ""}|${w.app.config.update_check}|${w.app.config.compact}"
     for i in 0..w.app.slots.len() {
         let a = w.app.config.accounts[i].clone()
         out.push("|${a.label()}/${a.is_imported()}/${w.app.slots[i].serial}")
@@ -104,7 +106,7 @@ pub fn refresh_menu() needs { bloodtray.mac.Mac } {
 }
 
 priv fn build_menu() needs { bloodtray.mac.Mac } {
-    let (accounts, active, is_imported, is_automatic) = look() { w =>
+    let (accounts, active, is_imported, is_automatic, is_compact) = look() { w =>
         let rows: Vec<(u64, str)> = []
         for i in 0..w.app.slots.len() { rows.push((w.app.slots[i].serial, w.app.config.accounts[i].label())) }
         let active: u64 = 0
@@ -113,7 +115,7 @@ priv fn build_menu() needs { bloodtray.mac.Mac } {
             active = w.app.slots[i].serial
             is_imported = w.app.config.accounts[i].is_imported()
         }
-        (rows, active, is_imported, w.app.config.update_check)
+        (rows, active, is_imported, w.app.config.update_check, w.app.config.compact)
     }
     let app = bloodtray.mac.app()
     let bar = new_menu("")
@@ -184,6 +186,7 @@ priv fn build_menu() needs { bloodtray.mac.Mac } {
     let _ = add(m, "Open Page in Browser", .OpenInBrowser)
     let _ = add(m, "DevTools", .DevTools, "i", COMMAND | OPTION)
     add_line(m)
+    bloodtray.mac.Mac.set_state(add(m, "Show Only Faces in Sidebar", .ToggleCompact, "s", COMMAND | CONTROL), if is_compact { 1 } else { 0 })
     add_standard(m, "Enter Full Screen", c"toggleFullScreen:", "f", COMMAND | CONTROL)
 
     let m = add_submenu(bar, "Accounts")
@@ -263,7 +266,9 @@ pub fn on_command(c: Command, serial: u64) needs { bloodtray.mac.Live, std.Unsaf
             edit() { w => w.app.config.update_check = !w.app.config.update_check }
             save()
             refresh_menu()
+            refresh_settings()
         }
+        .ToggleCompact => toggle_compact()
         .AddAccount => {
             show_window()
             add_account()

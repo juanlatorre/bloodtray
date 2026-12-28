@@ -8,7 +8,7 @@ pub struct Account {
     /// `.None` while the account is pending login.
     pub email: Option<str> = .None
     pub name: str = "Account"
-    pub color: str = "#1a73e8"
+    pub color: str = "#2f6fde"
     /// Gmail profile photo, extracted after login.
     @std.Json(omit_empty: true)
     pub photo_url: Option<str> = .None
@@ -49,9 +49,11 @@ pub struct Data {
     pub dismissed_update_version: Option<str> = .None
     /// Global new-mail notifications switch (off by default).
     pub notifications: bool = false
+    /// The sidebar shows faces only.
+    pub compact: bool = false
 }
 
-pub const COLORS: [str; 6] = ["#1a73e8", "#188038", "#e8710a", "#9334e6", "#d93025", "#129eaf"]
+pub const COLORS: [str; 6] = ["#2f6fde", "#1c8a5a", "#b26a00", "#7d55c7", "#0b7f8a", "#5b6472"]
 pub const ZOOM_MIN: i64 = -5
 pub const ZOOM_MAX: i64 = 5
 

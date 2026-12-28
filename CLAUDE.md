@@ -2,9 +2,9 @@
 
 macOS app that **wraps Gmail web**: several Gmail inboxes in one window, with
 the web experience intact and unread counters always visible in the Dock.
-A fork of [GTray](https://github.com/MatiasSanchezCabrera/gtray) by Matías
-Sánchez Cabrera, rewritten from Electron to Blood. The design, the icon and the
-`ui/` pages come from there: keep the credits in `README.md`.
+Based on [GTray](https://github.com/MatiasSanchezCabrera/gtray) by Matías
+Sánchez Cabrera, rewritten from Electron to Blood and then redesigned. The idea
+and much of the logic come from there: keep the credits in `README.md`.
 
 Not a mail client of its own: it is a wrapper around `mail.google.com` with an
 account sidebar. Each inbox keeps its session isolated.
@@ -57,7 +57,7 @@ src/
   views.blood     web views: tabs, popups, links, permissions, downloads, zoom, photos
   mail.blood      feed polling, notifications, update check
   menu.blood      menu bar, account menu, right-click menu, print
-  overlays.blood  sidebar page, tooltip, find bar, settings
+  overlays.blood  rail page, tooltip, find bar, settings
   dialogs.blood   sheets, JavaScript alerts, file picker
   chrome.blood    Chrome sign-in fallback (the process and the steps)
   hub.blood       every callback Cocoa makes, on one delegate class
@@ -73,7 +73,10 @@ src/
   imports.blood   reading and decrypting Chrome's cookies
   journal.blood   log of imported sessions
 ui/               the app's pages, plus the scripts injected into web pages
-scripts/whiten-icon.cjs   generates assets/icon.png from the source (see assets/README.md)
+  theme.css               colors and type shared by every page
+  index.html, tray.*      the rail and the welcome sheet
+  bridge.js               what the pages can ask the app to do
+assets/           icon.svg and the icon.icns made from it
 .github/workflows/
   release.yml             v* tag -> test, .dmg, checksums -> GitHub Release
                           (signs/notarizes only if the Apple secrets exist)
@@ -126,26 +129,27 @@ scripts/whiten-icon.cjs   generates assets/icon.png from the source (see assets/
 - **Profile photos:** read from the logged-in Gmail page
   (no OAuth), cached in config, with a colored-initial fallback.
 
-- **Window layout:** full-width 52px top row (light gray) hosting the macOS
-  traffic lights; 72px white sidebar below it; the web view takes the
-  rest. The `SIDEBAR` / `TOP_BAR` constants in `shell.blood` must match
-  `ui/sidebar.css`.
+- **Window layout:** the window is a dark red tray and the mail is a white sheet
+  resting in it, 8px from the edges with rounded corners. One rail on the left
+  holds the traffic lights, the accounts, the tabs of the active account and the
+  Google apps. It is 232px wide, or 84px with faces only (`compact` in
+  `config.json`, ⌃⌘S). `RAIL`, `RAIL_COMPACT` and `EDGE` in `window.blood` must
+  match `ui/tray.css`.
 
-- **Overlays are their own web views:** the tooltip and the find bar are small
-  web views placed above the mail view, because the sidebar page is below it.
-  Per-account page zoom persists in `config.json` (`zoomLevel`, steps of 20%).
+- **Overlays are their own web views:** the rail page fills the window and the
+  mail views sit above it, so the name tooltip and the find bar are small web
+  views on top of the mail. Per-account page zoom persists in `config.json`
+  (`zoomLevel`, steps of 20%).
 
-- **Icon:** raster (not vector). Source in `assets/icon-source.png`; processed
-  with `scripts/whiten-icon.cjs` (rounded crop + black→white if needed) which
-  generates the icns/png. See `assets/README.md`.
+- **Icon:** `assets/icon.svg` is the source of `assets/icon.icns`. See
+  `assets/README.md`.
 
 ## Conventions
 
 - **Everything in English**: code comments, commit messages, UI copy and docs.
 - Logic that needs no Cocoa goes in a module without Cocoa, with tests beside it.
-- The pages in `ui/` were designed in Chromium and must keep that look in WebKit:
-  name the font of every button (WebKit's default is another one), and check
-  emoji and the dashed ring on both a Retina and a regular display.
+- Colors live in `ui/theme.css`, light and dark. Check both when a page changes,
+  with the rail wide and folded.
 - UI/icon changes: verify visually before committing (render + Read of the
   image for the icon; the user reviews the window).
 - Backlog of future improvements in `BACKLOG.md`.

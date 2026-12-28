@@ -226,7 +226,7 @@ priv struct SideUpdate { version: str }
 priv struct SideTabs { open: Vec<SideTab>, active: str }
 
 @derive(std.Json)
-priv struct Side { accounts: Vec<SideAccount>, update: Option<SideUpdate>, tabs: Option<SideTabs> }
+priv struct Side { accounts: Vec<SideAccount>, update: Option<SideUpdate>, tabs: Option<SideTabs>, compact: bool }
 
 /// The sidebar page's state. `tabs` is the active account's strip, whose document titles only the
 /// web views know.
@@ -253,7 +253,7 @@ pub fn App.side_json(a: App, tabs: Vec<SideTab>) -> str {
     }
     let strip: Option<SideTabs> = .None
     if active is .Some(i) { strip = .Some(SideTabs { open: tabs.clone(), active: a.slots[i].strip.active.clone() }) }
-    std.json.encode(Side { accounts, update, tabs: strip })
+    std.json.encode(Side { accounts, update, tabs: strip, compact: a.config.compact })
 }
 
 @derive(std.Json)
@@ -261,7 +261,8 @@ pub fn App.side_json(a: App, tabs: Vec<SideTab>) -> str {
 priv struct SettingsAccount { id: str, label: str, color: str, photo_url: Option<str>, notify: bool }
 
 @derive(std.Json)
-priv struct Settings { notifications: bool, accounts: Vec<SettingsAccount> }
+@std.Json(rename_all: "camelCase")
+priv struct Settings { notifications: bool, accounts: Vec<SettingsAccount>, compact: bool, update_check: bool }
 
 pub fn App.settings_json(a: App) -> str {
     let accounts: Vec<SettingsAccount> = []
@@ -274,5 +275,5 @@ pub fn App.settings_json(a: App) -> str {
             notify: c.wants_mail()
         })
     }
-    std.json.encode(Settings { notifications: a.config.notifications, accounts })
+    std.json.encode(Settings { notifications: a.config.notifications, accounts, compact: a.config.compact, update_check: a.config.update_check })
 }

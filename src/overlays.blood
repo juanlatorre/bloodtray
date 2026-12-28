@@ -1,9 +1,9 @@
-/// The app's own pages: the sidebar, what floats above the mail view (tooltip, find bar) and the
+/// The app's own pages: the tray, what floats above the mail view (tooltip, find bar) and the
 /// settings window.
 namespace bloodtray.shell
 
-const FIND_WIDTH: f64 = 336.0
-const FIND_HEIGHT: f64 = 56.0
+const FIND_WIDTH: f64 = 372.0
+const FIND_HEIGHT: f64 = 60.0
 
 /// A web view for one of the pages in `ui`, which can call the app. The caller owns it.
 pub fn page_view(hub: bloodtray.mac.Obj, ui: str, file: str, frame: objc.CgRect, is_clear: bool) -> bloodtray.mac.Obj needs { bloodtray.mac.Mac } {
@@ -20,13 +20,13 @@ pub fn page_view(hub: bloodtray.mac.Obj, ui: str, file: str, frame: objc.CgRect,
 
 // ---- tooltip ----
 
-/// Shows an account's address beside its sidebar button. `y` is the button's middle, from the top.
+/// Shows what a button of the compact rail is for, beside it. `y` is the button's middle, from the top.
 priv fn show_tip(text: str, y: f64) needs { bloodtray.mac.Live, std.Unsafe } {
     let (tip, turn) = edit() { w =>
         w.tip_turn += 1
         (w.tip, w.tip_turn)
     }
-    let js = "(() => { const p = document.getElementById('pill'); p.textContent = ${std.json.encode(text)}; return p.offsetWidth + ' ' + p.offsetHeight })()"
+    let js = "(() => { const p = document.getElementById('name'); p.textContent = ${std.json.encode(text)}; return p.offsetWidth + ' ' + p.offsetHeight })()"
     let block = bloodtray.mac.Mac.result_block() { value, _ =>
         if bloodtray.mac.js_text(value) is .Some(size) && look({ w => w.tip_turn == turn }) { place_tip(size, y) }
     }
@@ -41,7 +41,7 @@ priv fn place_tip(size: str, y: f64) needs { bloodtray.mac.Mac } {
     let height = std.num.parse_f64(parts[1]) ?? 0.0
     let (tip, window) = look() { w => (w.tip, w.window) }
     let b = bloodtray.mac.Mac.bounds(bloodtray.mac.Mac.content(window))
-    bloodtray.mac.Mac.set_frame(tip, objc.CgRect.new(SIDEBAR + 6.0, b.size.height - y - height / 2.0, width, height))
+    bloodtray.mac.Mac.set_frame(tip, objc.CgRect.new(rail_width() + 2.0, b.size.height - y - height / 2.0, width, height))
     bloodtray.mac.Mac.set_hidden(tip, false)
 }
 
@@ -55,10 +55,10 @@ pub fn hide_tip() needs { bloodtray.mac.Mac } {
 
 // ---- find on page ----
 
-/// Where the find bar goes: under the top row, at the right.
+/// Where the find bar goes: at the top right of the mail.
 pub fn find_frame(content: bloodtray.mac.Obj) -> objc.CgRect needs { bloodtray.mac.Mac } {
     let b = bloodtray.mac.Mac.bounds(content)
-    objc.CgRect.new(b.size.width - FIND_WIDTH - 16.0, b.size.height - TOP_BAR - 8.0 - FIND_HEIGHT, FIND_WIDTH, FIND_HEIGHT)
+    objc.CgRect.new(b.size.width - EDGE - FIND_WIDTH, b.size.height - EDGE - 10.0 - FIND_HEIGHT, FIND_WIDTH, FIND_HEIGHT)
 }
 
 pub fn open_find() needs { bloodtray.mac.Mac } {
@@ -117,13 +117,13 @@ pub fn show_settings() needs { bloodtray.mac.Mac } {
         bloodtray.mac.Mac.show(s.window, .None)
         return
     }
-    let window = bloodtray.mac.Mac.init_window(bloodtray.mac.Mac.alloc(bloodtray.mac.Mac.window_cls()), objc.CgRect.new(0.0, 0.0, 440.0, 400.0), 1 | 2, 2, false)
+    let window = bloodtray.mac.Mac.init_window(bloodtray.mac.Mac.alloc(bloodtray.mac.Mac.window_cls()), objc.CgRect.new(0.0, 0.0, 460.0, 480.0), 1 | 2, 2, false)
     bloodtray.mac.Mac.set_released(window, false)
     bloodtray.mac.Mac.set_tabbing(window, 2)
     bloodtray.mac.Mac.set_collection(window, 1 << 9) // no full screen
     bloodtray.mac.Mac.set_title(window, bloodtray.mac.ns("Settings"))
     bloodtray.mac.Mac.set_delegate(window, .Some(hub))
-    place_centered(window, 440.0, 400.0)
+    place_centered(window, 460.0, 480.0)
     let content = bloodtray.mac.Mac.content(window)
     let web = page_view(hub, ui, "settings.html", bloodtray.mac.Mac.bounds(content), false)
     bloodtray.mac.Mac.add_subview(content, web)

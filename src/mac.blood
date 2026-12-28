@@ -227,6 +227,10 @@ pub extern service Mac {
     @objc("removeFromSuperview") fn remove_view(o: Obj)
     @objc("setAutoresizingMask:") fn set_autoresize(o: Obj, m: u64)
     @objc("setHidden:") fn set_hidden(o: Obj, yes: bool)
+    @objc("setWantsLayer:") fn set_wants_layer(o: Obj, yes: bool)
+    @objc("layer") fn layer(o: Obj) -> Option<Obj>
+    @objc("setCornerRadius:") fn set_corner_radius(o: Obj, r: f64)
+    @objc("setMasksToBounds:") fn set_clips(o: Obj, yes: bool)
     @objc("isHidden") fn is_hidden(o: Obj) -> bool
     @objc("makeFirstResponder:") fn focus(o: Obj, v: Option<Obj>) -> bool
     @objc("firstResponder") fn focused(o: Obj) -> Option<Obj>

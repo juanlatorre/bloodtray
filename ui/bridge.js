@@ -1,49 +1,51 @@
-// How BloodTray's own pages talk to the app: requests go out through one WebKit message handler, and
-// the app calls window.bloodtray(name, value) to push state. Loaded before each page's script.
-;(() => {
-  const post = (op, args = {}) =>
-    window.webkit?.messageHandlers.bloodtray.postMessage(JSON.stringify({ op, ...args }))
+// How the app's own pages talk to it. Requests go out through one WebKit message handler, and the
+// app calls window.bloodtray(name, value) to push state. Loaded before each page's script.
+const { tray, settings, findbar } = (() => {
+  const send = (op, more) => window.webkit?.messageHandlers.bloodtray.postMessage(JSON.stringify({ op, ...more }))
   const listeners = {}
-  const on = (name) => (callback) => {
-    listeners[name] = callback
-    post('ready', { text: name }) // the app answers with the current state
+  const listen = (name) => (listener) => {
+    listeners[name] = listener
+    send('ready', { text: name }) // the app answers with the current state
   }
   window.bloodtray = (name, value) => listeners[name]?.(value)
 
-  // Sidebar and top row (index.html)
-  window.tray = {
-    onState: on('state'),
-    select: (id) => post('select-account', { id }),
-    add: () => post('add-account'),
-    accountMenu: (id) => post('account-menu', { id }),
-    accountTooltip: (tip) => (tip ? post('account-tooltip', tip) : post('account-tooltip-hide')),
-    donate: () => post('donate'),
-    openApp: (app) => post('open-app', { id: app }),
-    selectTab: (tab) => post('select-tab', { id: tab }),
-    closeTab: (tab) => post('close-tab', { id: tab }),
-    updateOpen: () => post('update-open'),
-    updateDismiss: () => post('update-dismiss'),
-    dragWindow: () => post('drag-window'),
-    zoomWindow: () => post('zoom-window'),
-  }
+  // WebKit's own menu (Reload, Back…) makes no sense here
+  document.addEventListener('contextmenu', (event) => event.preventDefault())
 
-  // Settings window (settings.html)
-  window.settings = {
-    onState: on('settings-state'),
-    setNotifications: (on) => post('set-notifications', { on }),
-    setAccountNotify: (id, on) => post('set-account-notify', { id, on }),
-    testNotification: () => post('test-notification'),
+  return {
+    // The main window (index.html)
+    tray: {
+      onState: listen('state'),
+      addAccount: () => send('add-account'),
+      selectAccount: (id) => send('select-account', { id }),
+      accountMenu: (id) => send('account-menu', { id }),
+      showName: (text, y) => send('show-name', { text, y }),
+      hideName: () => send('hide-name'),
+      openApp: (id) => send('open-app', { id }),
+      selectTab: (id) => send('select-tab', { id }),
+      closeTab: (id) => send('close-tab', { id }),
+      openUpdate: () => send('update-open'),
+      dismissUpdate: () => send('update-dismiss'),
+      toggleCompact: () => send('toggle-compact'),
+      dragWindow: () => send('drag-window'),
+      zoomWindow: () => send('zoom-window'),
+    },
+    // settings.html
+    settings: {
+      onState: listen('settings-state'),
+      setNotifications: (on) => send('set-notifications', { on }),
+      setAccountNotify: (id, on) => send('set-account-notify', { id, on }),
+      testNotification: () => send('test-notification'),
+      toggleCompact: () => send('toggle-compact'),
+      setUpdateCheck: (on) => send('set-update-check', { on }),
+    },
+    // findbar.html
+    findbar: {
+      search: (text) => send('find-query', { text }),
+      step: (isForward) => send('find-step', { on: isForward }),
+      close: () => send('find-close'),
+      onCount: listen('find-count'),
+      onFocus: listen('find-focus'),
+    },
   }
-
-  // Find-on-page bar (findbar.html)
-  window.findbar = {
-    query: (text) => post('find-query', { text }),
-    step: (forward) => post('find-step', { on: forward }),
-    close: () => post('find-close'),
-    onCount: on('find-count'),
-    onFocus: on('find-focus'),
-  }
-
-  // WebKit's own menu (Reload, Back…) makes no sense on the app's chrome
-  window.addEventListener('contextmenu', (event) => event.preventDefault())
 })()

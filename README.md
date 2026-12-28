@@ -2,10 +2,11 @@
 
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue)](./LICENSE)
 
-> A fork of **[GTray](https://github.com/MatiasSanchezCabrera/gtray)** by
-> [Matías Sánchez Cabrera](https://github.com/MatiasSanchezCabrera), rewritten
-> from Electron and TypeScript to [Blood](https://github.com/anomalyco/blood).
-> The idea, the design and the icon are his. See [Credits](#credits).
+> Based on **[GTray](https://github.com/MatiasSanchezCabrera/gtray)** by
+> [Matías Sánchez Cabrera](https://github.com/MatiasSanchezCabrera): the idea and
+> the original app are his. Rewritten in
+> [Blood](https://github.com/anomalyco/blood) and redesigned. See
+> [Credits](#credits).
 
 All your Gmail inboxes in a single macOS app, with the web experience intact
 and your unread count always visible in the Dock.
@@ -41,6 +42,8 @@ BloodTray is open source:
 ## Features
 
 - Several Gmail accounts in one window, instant switching between inboxes.
+- One sidebar for accounts, their open tabs and the Google apps. Fold it to show
+  only faces and leave more room for the mail.
 - Unread counter in the Dock, updated the moment you read or archive.
 - Real browser behavior: external links open in your default browser, Compose
   gets its own window, downloads go to ~/Downloads.
@@ -50,7 +53,8 @@ BloodTray is open source:
 ### Shortcuts
 
 `⌘1…⌘9` switch inbox · `⌘N` add account · `⌘R` reload · `⌘F` find on page ·
-`⌘+`/`⌘−`/`⌘0` zoom · two-finger swipe navigates history
+`⌘+`/`⌘−`/`⌘0` zoom · `⌃⌘S` fold
+the sidebar · two-finger swipe navigates history
 
 ## Development
 
@@ -94,23 +98,21 @@ involved.
 ## Credits
 
 - **[GTray](https://github.com/MatiasSanchezCabrera/gtray)**, by Matías Sánchez
-  Cabrera: the original app. BloodTray keeps its concept, features, visual
-  design, icon and interface pages, and this repo keeps its commit history. The
-  "Support this app 🍺" button goes to
-  [his Ko-fi](https://ko-fi.com/matias_sanchez): if you like the app, support him.
+  Cabrera: the original app. The concept and the features come from it, and much
+  of the logic here (counters, sign-in fallback, where links open) was ported
+  from its TypeScript. This repo keeps its commit history.
 - **[Blood](https://github.com/anomalyco/blood)**, by anomalyco: the language
   it is written in, and the `objc` package it uses to talk to macOS.
-- **[Lexend](https://github.com/googlefonts/lexend)**: the font of the sidebar,
-  under the [SIL Open Font License](./ui/lexend-OFL.txt).
 
 ### What changed from GTray
 
-Forked from GTray 0.6.0 and modified in December 2026:
+Started from GTray 0.6.0 and modified in December 2026:
 
 - The Electron/TypeScript code was replaced by a native macOS app in Blood, on
   WebKit instead of Chromium. The rewrite was done with Claude.
+- New interface and new icon: one sidebar for accounts, tabs and Google apps.
 - Renamed to BloodTray, with its own app identifier, data folder and update check.
-- Removed the Windows build and the gtray.app website.
+- Removed the Windows build, the gtray.app website and the donation button.
 
 BloodTray is an independent project. It is not endorsed by or affiliated with
 GTray's author, and it is not affiliated with Google. Gmail and the other Google

@@ -31,7 +31,7 @@ test "a config survives a round trip, and optional keys are left out" {
     assert std.json.decode<bloodtray.config.Data>(text)? == d
     assert text.contains(r#""email": null"#) && text.contains(r#""activeAccountId": "id-1""#)
     assert !text.contains("photoUrl") && !text.contains("importedAt") && !text.contains(r#""x""#)
-    assert d.accounts[0].name == "Account 8" && d.accounts[0].color == "#188038"
+    assert d.accounts[0].name == "Account 8" && d.accounts[0].color == "#1c8a5a"
 }
 
 test "load and save use config.json, and keep an unreadable file aside" {

@@ -1,36 +1,24 @@
 <!doctype html>
-<!-- Floating account tooltip: a tiny transparent web view of its own, because a
-     DOM tooltip in the sidebar would be covered by the mail view. The app sets
-     the text and sizes the view to fit. -->
+<!-- The name beside a button of the compact rail. A web view of its own, above the mail; the app
+     sets the text and sizes the view to #name. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="stylesheet" href="theme.css">
 <style>
-  @font-face {
-    font-family: 'Lexend';
-    font-style: normal;
-    font-weight: 100 900;
-    src: url('lexend.woff2') format('woff2');
-  }
-  html, body { margin: 0; background: transparent; overflow: hidden; }
-  #pill {
+  body { overflow: hidden; }
+  #name {
     display: inline-block;
-    box-sizing: border-box;
-    padding: 6px 11px;
-    background: #202124;
-    color: #ffffff;
-    font-family: 'Lexend', -apple-system, BlinkMacSystemFont, sans-serif;
+    padding: 5px 10px;
+    border-radius: 7px;
+    background: var(--ink);
+    color: var(--sheet);
     font-size: 12px;
     font-weight: 500;
-    line-height: 1;
-    border-radius: 8px;
+    line-height: 16px;
     white-space: nowrap;
-    -webkit-user-select: none;
-  }
-  @media (prefers-color-scheme: dark) {
-    #pill { background: #e8eaed; color: #202124; }
   }
 </style>
 </head>
-<body><span id="pill"></span></body>
+<body><span id="name"></span></body>
 </html>

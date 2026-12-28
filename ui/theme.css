@@ -1,0 +1,73 @@
+/* Colors and type shared by every page of the app. */
+:root {
+  color-scheme: light dark;
+
+  /* The tray: what holds the mail */
+  --tray: #4a0e19;
+  --tray-ink: #fff4f4;
+  --tray-ink-soft: #e0b8bd;
+  --tray-hover: rgba(255, 255, 255, 0.08);
+  --tray-press: rgba(255, 255, 255, 0.2);
+  --tray-on: rgba(255, 255, 255, 0.15);
+  --tray-pill: #ffe1e3;
+  --tray-pill-ink: #4a0e19;
+  --tray-alert: #ffc45c;
+  --tray-alert-ink: #3b2100;
+
+  /* The sheet: windows and panels with content */
+  --sheet: #ffffff;
+  --ground: #f4f2f2;
+  --ink: #1e1a1b;
+  --ink-soft: #6a6264;
+  --line: rgba(30, 10, 14, 0.12);
+  --hover: rgba(30, 10, 14, 0.06);
+  --accent: #b0203a;
+  --accent-press: #8f172d;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --tray: #260a10;
+    --tray-ink: #fbeeee;
+    --tray-ink-soft: #c39da2;
+    --tray-pill: #f3c9cd;
+    --tray-pill-ink: #260a10;
+
+    --sheet: #1f1d1e;
+    --ground: #171516;
+    --ink: #f2eeee;
+    --ink-soft: #a89fa1;
+    --line: rgba(255, 240, 240, 0.13);
+    --hover: rgba(255, 240, 240, 0.08);
+    --accent: #cf3a53;
+    --accent-press: #b0203a;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  font: 13px/1.35 -apple-system, sans-serif;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  border: 0;
+  background: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

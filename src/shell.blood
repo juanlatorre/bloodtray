@@ -6,10 +6,6 @@
 namespace bloodtray.shell
 
 pub const VERSION: str = "0.7.0"
-pub const SIDEBAR: f64 = 72.0
-pub const TOP_BAR: f64 = 52.0
-/// Goes to the author of BloodTray, whose design this app keeps.
-const DONATION_URL: str = "https://ko-fi.com/matias_sanchez"
 
 /// A window a page opened: compose, print, attachment, sign-in, Meet.
 @derive(Copy)
@@ -236,9 +232,8 @@ pub fn on_ask(web: bloodtray.mac.Obj, ask: Ask) needs { bloodtray.mac.Live, std.
         "select-account" => { if serial_of(ask.id) is .Some(s) { select_account(s) } }
         "add-account" => add_account()
         "account-menu" => { if serial_of(ask.id) is .Some(s) { after(0.0, .AccountMenu(s)) } } // once the page's message is done
-        "account-tooltip" => show_tip(ask.text, ask.y)
-        "account-tooltip-hide" => hide_tip()
-        "donate" => bloodtray.mac.open_external(DONATION_URL)
+        "show-name" => show_tip(ask.text, ask.y)
+        "hide-name" => hide_tip()
         "open-app" => { if bloodtray.route.App.from_key(ask.id) is .Some(app) { open_app(app) } }
         "select-tab" => select_tab(ask.id)
         "close-tab" => close_tab(ask.id)
@@ -250,6 +245,12 @@ pub fn on_ask(web: bloodtray.mac.Obj, ask: Ask) needs { bloodtray.mac.Live, std.
         }
         "drag-window" => drag_window()
         "zoom-window" => title_bar_double_click()
+        "toggle-compact" => toggle_compact()
+        "set-update-check" => {
+            edit() { w => w.app.config.update_check = ask.on }
+            save()
+            refresh()
+        }
         "set-notifications" => {
             edit() { w => w.app.config.notifications = ask.on }
             save()

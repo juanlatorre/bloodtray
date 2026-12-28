@@ -1,83 +1,72 @@
 <!doctype html>
-<!-- Find-on-page bar. Lives in a small transparent web view of its own above the
-     mail view, which would cover any HTML overlay of the sidebar page. Talks to
-     the app through bridge.js. -->
-<html>
+<!-- Find on page. A small transparent web view above the mail, which would cover any element of
+     the main window's page. -->
+<html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="stylesheet" href="theme.css">
 <style>
-  @font-face {
-    font-family: 'Lexend';
-    src: url('lexend.woff2') format('woff2');
-    font-weight: 100 900;
+  body { overflow: hidden; padding: 2px 16px 18px; }
+  form {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 40px;
+    padding: 0 6px 0 12px;
+    border-radius: 11px;
+    background: var(--sheet);
+    color: var(--ink);
+    box-shadow: 0 0 0 1px var(--line), 0 5px 14px rgba(30, 5, 10, 0.22);
   }
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { background: transparent; overflow: hidden; }
-  #bar {
-    display: flex; align-items: center; gap: 6px;
-    height: 40px; padding: 0 8px 0 12px;
-    background: #ffffff;
-    border: 1px solid #e4e5ea;
-    border-radius: 10px;
-    box-shadow: 0 6px 24px rgba(29, 33, 41, 0.18);
-    font-family: 'Lexend', -apple-system, sans-serif;
+  svg {
+    display: block; width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
+    stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
   }
-  #q {
-    flex: 1; min-width: 0; border: none; outline: none;
-    font: 340 13px 'Lexend', -apple-system, sans-serif;
-    color: #1d2129; background: transparent;
-  }
-  #q::placeholder { color: #9aa0ab; }
-  #count {
-    font-size: 11px; color: #5d6472; white-space: nowrap;
-    min-width: 34px; text-align: right;
-  }
-  button {
-    width: 24px; height: 24px; border: none; border-radius: 6px;
-    background: transparent; color: #5d6472;
-    font: 400 15px/1 Helvetica, 'Zapf Dingbats', sans-serif; cursor: pointer;
-  }
-  button:hover { background: #f2f2f5; color: #1d2129; }
-  button:disabled { opacity: 0.35; cursor: default; }
-  button:disabled:hover { background: transparent; }
+  form > svg { color: var(--ink-soft); }
+  input { flex: 1; min-width: 0; height: 100%; margin-left: 8px; border: 0; outline: 0; background: none; -webkit-user-select: text; }
+  input::placeholder { color: var(--ink-soft); }
+  output { padding: 0 6px; color: var(--ink-soft); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  button { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; color: var(--ink-soft); }
+  button:hover { background: var(--hover); color: var(--ink); }
+  button:active { background: var(--line); }
+  button:disabled { background: none; color: var(--ink-soft); opacity: 0.4; }
 </style>
 </head>
 <body>
-<div id="bar">
-  <input id="q" type="text" placeholder="Find in Gmail page" spellcheck="false">
-  <span id="count"></span>
-  <button id="prev" title="Previous (⇧↩)">‹</button>
-  <button id="next" title="Next (↩)">›</button>
-  <button id="close" title="Close (esc)">✕</button>
-</div>
+<form>
+  <svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="8" cy="8" r="4.75"/><path d="m11.5 11.5 3.5 3.5"/></svg>
+  <input type="text" placeholder="Find on this page" aria-label="Find on this page" spellcheck="false" autocomplete="off">
+  <output></output>
+  <button type="button" id="previous" title="Previous (⇧↩)" aria-label="Previous" disabled><svg viewBox="0 0 18 18"><path d="m4.5 11.25 4.5-4.5 4.5 4.5"/></svg></button>
+  <button type="button" id="next" title="Next (↩)" aria-label="Next" disabled><svg viewBox="0 0 18 18"><path d="m4.5 6.75 4.5 4.5 4.5-4.5"/></svg></button>
+  <button type="button" id="close" title="Close (esc)" aria-label="Close"><svg viewBox="0 0 18 18"><path d="m5 5 8 8M13 5l-8 8"/></svg></button>
+</form>
 <script src="bridge.js"></script>
 <script>
-  const q = document.getElementById('q')
-  const count = document.getElementById('count')
-  const prev = document.getElementById('prev')
-  const next = document.getElementById('next')
+  const input = document.querySelector('input')
+  const output = document.querySelector('output')
+  const steps = [document.getElementById('previous'), document.getElementById('next')]
 
-  function setStepsEnabled(on) { prev.disabled = next.disabled = !on }
-  setStepsEnabled(false)
+  function show(found) {
+    output.textContent = !found || !input.value ? '' : found.total ? `${found.active} of ${found.total}` : 'Not found'
+    for (const button of steps) button.disabled = !output.textContent || !found.total
+  }
 
-  q.addEventListener('input', () => {
-    window.findbar.query(q.value)
-    if (!q.value) { count.textContent = ''; setStepsEnabled(false) }
+  input.addEventListener('input', () => {
+    if (!input.value) show(null)
+    findbar.search(input.value)
   })
-  q.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') window.findbar.step(!e.shiftKey)
-    if (e.key === 'Escape') window.findbar.close()
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') findbar.close()
+    if (event.key === 'Enter' && event.target === input) {
+      event.preventDefault()
+      findbar.step(!event.shiftKey)
+    }
   })
-  prev.addEventListener('click', () => window.findbar.step(false))
-  next.addEventListener('click', () => window.findbar.step(true))
-  document.getElementById('close').addEventListener('click', () => window.findbar.close())
-
-  window.findbar.onCount((c) => {
-    if (!c || !q.value) { count.textContent = ''; setStepsEnabled(false); return }
-    count.textContent = c.total ? c.active + '/' + c.total : '0'
-    setStepsEnabled(c.total > 0)
-  })
-  window.findbar.onFocus(() => { q.focus(); q.select() })
+  steps.forEach((button, i) => button.addEventListener('click', () => findbar.step(i === 1)))
+  document.getElementById('close').addEventListener('click', findbar.close)
+  findbar.onCount(show)
+  findbar.onFocus(() => { input.focus(); input.select() })
 </script>
 </body>
 </html>

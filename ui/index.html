@@ -1,51 +1,35 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
+  <meta charset="utf-8">
   <title>BloodTray</title>
-  <link rel="stylesheet" href="sidebar.css" />
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="tray.css">
 </head>
 <body>
-  <aside id="sidebar">
+  <nav id="rail" aria-label="Accounts">
     <div id="accounts"></div>
-    <button id="add" title="Add account (⌘N)">+</button>
-  </aside>
-  <header id="topbar">
-    <div id="tabs"></div>
-    <div id="topbar-actions">
-      <button id="open-calendar" class="app-btn" title="Open Google Calendar">
-        <img src="calendar.svg" alt="Google Calendar" />
-      </button>
-      <button id="open-meet" class="app-btn" title="Open Google Meet">
-        <img src="meet.svg" alt="Google Meet" />
-      </button>
-      <button id="open-drive" class="app-btn" title="Open Google Drive">
-        <img src="drive.svg" alt="Google Drive" />
-      </button>
-      <button id="open-docs" class="app-btn" title="Open Google Docs">
-        <img src="docs.svg" alt="Google Docs" />
-      </button>
-      <button id="open-sheets" class="app-btn" title="Open Google Sheets">
-        <img src="sheets.svg" alt="Google Sheets" />
-      </button>
-      <button id="open-slides" class="app-btn" title="Open Google Slides">
-        <img src="slides.svg" alt="Google Slides" />
-      </button>
-      <button id="donate">Support this app <span class="emoji">🍺</span></button>
-      <div id="update" class="hidden">
-        <button id="update-go">Update available</button>
-        <button id="update-close" title="Dismiss until the next version">✕</button>
-      </div>
+    <button id="add" class="quiet" title="Add account (⌘N)" aria-label="Add account"><svg viewBox="0 0 18 18"><path d="M9 3.5v11M3.5 9h11"/></svg><span>Add account</span></button>
+    <div id="gap"></div>
+    <div id="update" hidden>
+      <button class="go"><svg viewBox="0 0 18 18"><path d="M9 3v8.5M5.5 8.5 9 12l3.5-3.5M3.5 15h11"/></svg><div class="words"><strong></strong><small>See what’s new or download it</small></div></button>
+      <button class="close" title="Hide until the next version" aria-label="Hide until the next version"></button>
     </div>
-  </header>
-  <main id="empty-state">
-    <div class="empty-card">
-      <h1>BloodTray</h1>
-      <p>Add your first Gmail account with the <strong>+</strong> button in the left bar.</p>
-      <p class="hint">Each account keeps its own session: you sign in only once.</p>
+    <div id="apps"></div>
+    <button id="fold"><svg viewBox="0 0 18 18"><rect x="2.5" y="3.5" width="13" height="11" rx="2.5"/><path d="M7 3.5v11"/></svg></button>
+  </nav>
+  <main class="sheet" id="welcome" hidden>
+    <div class="welcome">
+      <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
+        <path fill="var(--accent)" d="M32 3c2.2 4.2 12.5 13 12.5 23a12.5 12.5 0 0 1-25 0C19.5 16 29.8 7.2 32 3z"/>
+        <path fill="var(--ink)" d="M5 35h8.6c1.8 0 3.3 1.1 3.9 2.7C20 43.4 25.5 47 32 47s12-3.6 14.5-9.3c.6-1.6 2.1-2.7 3.9-2.7H59v14a9 9 0 0 1-9 9H14a9 9 0 0 1-9-9z"/>
+      </svg>
+      <h1>Every Gmail inbox, one&nbsp;tray</h1>
+      <p>Add as many accounts as you like. You sign in on Google’s own page, once per account, and the session stays on this Mac.</p>
+      <button id="first">Add a Gmail account</button>
     </div>
   </main>
   <script src="bridge.js"></script>
-  <script src="sidebar.js"></script>
+  <script src="tray.js"></script>
 </body>
 </html>

@@ -148,10 +148,11 @@ pub fn load(web: bloodtray.mac.Obj, url: str) needs { bloodtray.mac.Mac } {
     let _ = bloodtray.mac.Mac.load(web, bloodtray.mac.Mac.request(bloodtray.mac.Mac.request_cls(), u))
 }
 
-/// The area right of the sidebar and below the top row.
+/// The sheet in the tray: right of the rail, with the edge of the tray showing around it.
 priv fn mail_frame(content: bloodtray.mac.Obj) -> objc.CgRect needs { bloodtray.mac.Mac } {
     let b = bloodtray.mac.Mac.bounds(content)
-    objc.CgRect.new(SIDEBAR, 0.0, std.num.max(0.0, b.size.width - SIDEBAR), std.num.max(0.0, b.size.height - TOP_BAR))
+    let rail = rail_width()
+    objc.CgRect.new(rail, EDGE, std.num.max(0.0, b.size.width - rail - EDGE), std.num.max(0.0, b.size.height - 2.0 * EDGE))
 }
 
 /// Adds a hidden tab to the account and starts loading `url` in it.
@@ -161,6 +162,11 @@ priv fn add_tab(serial: u64, key: str, app: Option<bloodtray.route.App>, url: st
     let content = bloodtray.mac.Mac.content(window)
     let web = mail_view(mail_frame(content), mail_configuration(data))
     bloodtray.mac.Mac.set_autoresize(web, 2 | 16) // width and height follow the window
+    bloodtray.mac.Mac.set_wants_layer(web, true)
+    if bloodtray.mac.Mac.layer(web) is .Some(l) {
+        bloodtray.mac.Mac.set_corner_radius(l, 10.0)
+        bloodtray.mac.Mac.set_clips(l, true)
+    }
     bloodtray.mac.Mac.set_hidden(web, true)
     let zoom = edit() { w =>
         let level: i64 = 0
@@ -177,6 +183,23 @@ priv fn add_tab(serial: u64, key: str, app: Option<bloodtray.route.App>, url: st
 
 pub fn open_inbox(serial: u64) needs { bloodtray.mac.Live } {
     add_tab(serial, bloodtray.tabs.INBOX, .None, inbox_url())
+}
+
+/// Switches the rail between names and faces only, and gives the mail the difference.
+pub fn toggle_compact() needs { bloodtray.mac.Live, std.Unsafe } {
+    let (window, views) = edit() { w =>
+        w.app.config.compact = !w.app.config.compact
+        let all: Vec<bloodtray.mac.Obj> = []
+        for s in w.app.slots {
+            for t in s.strip.tabs { all.push(t.view) }
+        }
+        (w.window, all)
+    }
+    save()
+    hide_tip()
+    for v in views { bloodtray.mac.Mac.set_frame(v, mail_frame(bloodtray.mac.Mac.content(window))) }
+    place_window_buttons()
+    refresh()
 }
 
 /// Shows the active account's active tab, hides the rest and gives it the keyboard.

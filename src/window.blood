@@ -108,7 +108,18 @@ priv fn remember_frame() needs { bloodtray.mac.Mac } {
     edit() { w => w.app.config.window_state = state.clone() }
 }
 
-/// The three window buttons sit in the 52-point top row: their container grows to its height.
+// The tray's measures, which ui/tray.css repeats.
+const RAIL: f64 = 232.0
+const RAIL_COMPACT: f64 = 84.0
+/// The strip of tray around the mail.
+pub const EDGE: f64 = 8.0
+
+pub fn rail_width() -> f64 needs { bloodtray.mac.Mac } {
+    if look({ w => w.app.config.compact }) { RAIL_COMPACT } else { RAIL }
+}
+
+/// The three window buttons sit in the 52 points above the accounts. Their container takes that
+/// room and no more: whatever it covers gets no clicks, and beside the rail there is mail.
 pub fn place_window_buttons() needs { bloodtray.mac.Mac } {
     let window = look() { w => w.window }
     if bloodtray.mac.Mac.style_mask(window) & (1 << 14) != 0 { return }
@@ -118,15 +129,16 @@ pub fn place_window_buttons() needs { bloodtray.mac.Mac } {
     let height = bloodtray.mac.Mac.frame(close).size.height
     let row = height + 2.0 * 18.0
     let f = bloodtray.mac.Mac.frame(container)
-    bloodtray.mac.Mac.set_frame(container, objc.CgRect.new(f.origin.x, bloodtray.mac.Mac.frame(window).size.height - row, f.size.width, row))
+    bloodtray.mac.Mac.set_frame(container, objc.CgRect.new(f.origin.x, bloodtray.mac.Mac.frame(window).size.height - row, rail_width(), row))
     let first = bloodtray.mac.Mac.frame(close).origin.x
     let step = match bloodtray.mac.Mac.window_button(window, 1) {
         .Some(b) => bloodtray.mac.Mac.frame(b).origin.x - first
         .None => 20.0
     }
+    let left = if look({ w => w.app.config.compact }) { ((RAIL_COMPACT - 2.0 * step - height) / 2.0).round() } else { 18.0 }
     for i in 0..3 {
         if bloodtray.mac.Mac.window_button(window, i) is .Some(b) {
-            bloodtray.mac.Mac.set_origin(b, objc.CgPoint { x: 18.0 + step * i.to_f64(), y: (row - height) / 2.0 })
+            bloodtray.mac.Mac.set_origin(b, objc.CgPoint { x: left + step * i.to_f64(), y: (row - height) / 2.0 })
         }
     }
 }
@@ -169,7 +181,7 @@ priv fn build_window(dir: str, hub: bloodtray.mac.Obj, web_class: bloodtray.mac.
     let content = bloodtray.mac.Mac.content(window)
     let rail = page_view(hub, ui, "index.html", bloodtray.mac.Mac.bounds(content), false)
     bloodtray.mac.Mac.set_autoresize(rail, 2 | 16)
-    let tip = page_view(hub, ui, "tooltip.html", objc.CgRect.new(SIDEBAR, 0.0, 10.0, 10.0), true)
+    let tip = page_view(hub, ui, "tooltip.html", objc.CgRect.new(0.0, 0.0, 10.0, 10.0), true)
     let finder = page_view(hub, ui, "findbar.html", find_frame(content), true)
     bloodtray.mac.Mac.set_autoresize(finder, 1 | 8) // stays at the top right
     for v in [rail, tip, finder] { bloodtray.mac.Mac.add_subview(content, v) }
