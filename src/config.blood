@@ -1,0 +1,125 @@
+/// `config.json` in the data folder: accounts, window, active account and preferences.
+namespace gtray.config
+
+@derive(std.Json, Eq, Show)
+@std.Json(rename_all: "camelCase")
+pub struct Account {
+    pub id: str
+    /// `.None` while the account is pending login.
+    pub email: Option<str> = .None
+    pub name: str = "Account"
+    pub color: str = "#1a73e8"
+    /// Gmail profile photo, extracted after login.
+    @std.Json(omit_empty: true)
+    pub photo_url: Option<str> = .None
+    /// EXPERIMENT: the session was imported from Chrome, not logged in here.
+    @std.Json(omit_empty: true)
+    pub imported: Option<bool> = .None
+    /// RFC 3339 time of that import.
+    @std.Json(omit_empty: true)
+    pub imported_at: Option<str> = .None
+    /// Page zoom, as steps of 20%: factor = 1.2^level. Unset is 100%.
+    @std.Json(omit_empty: true)
+    pub zoom_level: Option<i64> = .None
+    /// Per-account opt-out while the global notifications switch is on. Unset is on.
+    @std.Json(omit_empty: true)
+    pub notify: Option<bool> = .None
+}
+
+/// Window frame in screen points, measured from the top-left corner of the main display.
+@derive(std.Json, Copy, Eq, Show)
+pub struct WindowState {
+    @std.Json(omit_empty: true)
+    pub x: Option<i64> = .None
+    @std.Json(omit_empty: true)
+    pub y: Option<i64> = .None
+    pub width: i64 = 1280
+    pub height: i64 = 860
+}
+
+@derive(std.Json, Eq, Show)
+@std.Json(rename_all: "camelCase")
+pub struct Data {
+    pub accounts: Vec<Account> = []
+    pub active_account_id: Option<str> = .None
+    pub window_state: WindowState = WindowState {}
+    /// Daily version check against gtray.app.
+    pub update_check: bool = true
+    /// "Update available" closed for this version.
+    pub dismissed_update_version: Option<str> = .None
+    /// Global new-mail notifications switch (off by default).
+    pub notifications: bool = false
+}
+
+pub const COLORS: [str; 6] = ["#1a73e8", "#188038", "#e8710a", "#9334e6", "#d93025", "#129eaf"]
+pub const ZOOM_MIN: i64 = -5
+pub const ZOOM_MAX: i64 = 5
+
+/// What the account is called in the UI: its address, or its placeholder name until login.
+pub fn Account.label(a: Account) -> str {
+    a.email.clone() ?? a.name.clone()
+}
+
+pub fn Account.is_imported(a: Account) -> bool { a.imported ?? false }
+
+pub fn Account.wants_mail(a: Account) -> bool { a.notify ?? true }
+
+/// A pending account for slot `index` of the sidebar.
+pub fn Account.pending(id: str, index: u64) -> Account {
+    Account {
+        id: id.clone()
+        name: "Account ${index + 1}"
+        color: COLORS[index % COLORS.len()].clone()
+    }
+}
+
+/// The part of an address before the `@`.
+pub fn local_part(email: str) -> str {
+    let at = email.find("@") catch { NotFound => email.len() }
+    email[0..at].clone()
+}
+
+/// `current + delta` inside the zoom range; no `delta` resets to 100%.
+pub fn zoom_step(current: i64, delta: Option<i64>) -> i64 {
+    match delta {
+        .None => 0
+        .Some(d) => std.num.clamp(current + d, ZOOM_MIN, ZOOM_MAX)
+    }
+}
+
+/// The page scale of a zoom level: 1.2^level.
+pub fn zoom_factor(level: i64) -> f64 {
+    let factor: f64 = 1.0
+    let steps = if level < 0 { -level } else { level }
+    for _ in 0..steps { factor *= 1.2 }
+    if level < 0 { 1.0 / factor } else { factor }
+}
+
+pub fn Data.find(d: Data, id: str) -> Option<u64> {
+    for i in 0..d.accounts.len() {
+        if d.accounts[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+pub fn path_in(dir: str) -> str { std.path.join(dir, "config.json") }
+
+/// Reads the config of the data folder `dir`; a missing or unreadable file reads as the defaults.
+/// An unreadable file is kept as `config.json.bad`, so the next save can't erase its accounts.
+pub fn load(dir: str) -> Data needs { std.sys.Fs } {
+    let file = path_in(dir)
+    if !(std.sys.Fs.exists(file) ?? false) { return Data {} }
+    try {
+        std.json.decode<Data>(std.sys.Fs.read_text(file)?)?
+    } catch {
+        _ => {
+            let _ = try std.sys.Fs.copy_file(file, "$file.bad")
+            Data {}
+        }
+    }
+}
+
+pub fn save(dir: str, d: Data) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(dir)?
+    std.sys.Fs.write_atomic(path_in(dir), std.json.encode_pretty(d))?
+}

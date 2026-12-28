@@ -1,0 +1,148 @@
+/// The app's own pages: the sidebar, what floats above the mail view (tooltip, find bar) and the
+/// settings window.
+namespace gtray.shell
+
+const FIND_WIDTH: f64 = 336.0
+const FIND_HEIGHT: f64 = 56.0
+
+/// A web view for one of the pages in `ui`, which can call the app. The caller owns it.
+pub fn page_view(hub: gtray.mac.Obj, ui: str, file: str, frame: objc.CgRect, is_clear: bool) -> gtray.mac.Obj needs { gtray.mac.Mac } {
+    let conf = gtray.mac.Mac.autorelease(gtray.mac.Mac.new(gtray.mac.Mac.web_conf_cls()))
+    gtray.mac.Mac.set_store(conf, gtray.mac.Mac.memory_store(gtray.mac.Mac.store_cls()))
+    gtray.mac.Mac.add_handler(gtray.mac.Mac.content_controller(conf), hub, gtray.mac.ns("gtray"))
+    let web = gtray.mac.Mac.init_web(gtray.mac.Mac.alloc(gtray.mac.Mac.web_cls()), frame, conf)
+    gtray.mac.Mac.set_navigation_delegate(web, .Some(hub))
+    if is_clear { gtray.mac.Mac.set_value(web, .Some(gtray.mac.Mac.number_bool(gtray.mac.Mac.number_cls(), false)), gtray.mac.ns("drawsBackground")) }
+    let cls = gtray.mac.Mac.url_cls()
+    let _ = gtray.mac.Mac.load_file(web, gtray.mac.Mac.file_url(cls, gtray.mac.ns(std.path.join(ui, file))), gtray.mac.Mac.file_url(cls, gtray.mac.ns("$ui/")))
+    web
+}
+
+// ---- tooltip ----
+
+/// Shows an account's address beside its sidebar button. `y` is the button's middle, from the top.
+priv fn show_tip(text: str, y: f64) needs { gtray.mac.Live, std.Unsafe } {
+    let (tip, turn) = edit() { w =>
+        w.tip_turn += 1
+        (w.tip, w.tip_turn)
+    }
+    let js = "(() => { const p = document.getElementById('pill'); p.textContent = ${std.json.encode(text)}; return p.offsetWidth + ' ' + p.offsetHeight })()"
+    let block = gtray.mac.Mac.result_block() { value, _ =>
+        if gtray.mac.js_text(value) is .Some(size) && look({ w => w.tip_turn == turn }) { place_tip(size, y) }
+    }
+    defer objc.once_block_release(move block)
+    eval(tip, js, block)
+}
+
+priv fn place_tip(size: str, y: f64) needs { gtray.mac.Mac } {
+    let parts = size.split(" ")
+    if parts.len() != 2 { return }
+    let width = std.num.parse_f64(parts[0]) ?? 0.0
+    let height = std.num.parse_f64(parts[1]) ?? 0.0
+    let (tip, window) = look() { w => (w.tip, w.window) }
+    let b = gtray.mac.Mac.bounds(gtray.mac.Mac.content(window))
+    gtray.mac.Mac.set_frame(tip, objc.CgRect.new(SIDEBAR + 6.0, b.size.height - y - height / 2.0, width, height))
+    gtray.mac.Mac.set_hidden(tip, false)
+}
+
+pub fn hide_tip() needs { gtray.mac.Mac } {
+    let tip = edit() { w =>
+        w.tip_turn += 1
+        w.tip
+    }
+    gtray.mac.Mac.set_hidden(tip, true)
+}
+
+// ---- find on page ----
+
+/// Where the find bar goes: under the top row, at the right.
+pub fn find_frame(content: gtray.mac.Obj) -> objc.CgRect needs { gtray.mac.Mac } {
+    let b = gtray.mac.Mac.bounds(content)
+    objc.CgRect.new(b.size.width - FIND_WIDTH - 16.0, b.size.height - TOP_BAR - 8.0 - FIND_HEIGHT, FIND_WIDTH, FIND_HEIGHT)
+}
+
+pub fn open_find() needs { gtray.mac.Mac } {
+    if active_view() is .None { return }
+    show_window()
+    let (window, finder) = edit() { w =>
+        w.find_open = true
+        (w.window, w.finder)
+    }
+    gtray.mac.Mac.set_hidden(finder, false)
+    let _ = gtray.mac.Mac.focus(window, .Some(finder))
+    tell(finder, "find-focus", "null")
+}
+
+pub fn close_find() needs { gtray.mac.Live, std.Unsafe } {
+    let (was_open, window, finder) = edit() { w =>
+        w.find_text = ""
+        (std.mem.replace(mut w.find_open, false), w.window, w.finder)
+    }
+    if !was_open { return }
+    gtray.mac.Mac.set_hidden(finder, true)
+    if active_view() is .Some(web) {
+        search(web, "", 0)
+        let _ = gtray.mac.Mac.focus(window, .Some(web))
+    }
+}
+
+priv fn find(text: str) needs { gtray.mac.Live, std.Unsafe } {
+    edit() { w => w.find_text = text.clone() }
+    if active_view() is .Some(web) { search(web, text, 0) }
+}
+
+priv fn find_step(is_forward: bool) needs { gtray.mac.Live, std.Unsafe } {
+    let text = look() { w => w.find_text.clone() }
+    if text.is_empty() { return }
+    if active_view() is .Some(web) { search(web, text, if is_forward { 1 } else { -1 }) }
+}
+
+/// Runs ui/find.js and tells the bar what it counted. The script comes along each time: the page
+/// may be new.
+priv fn search(web: gtray.mac.Obj, text: str, step: i64) needs { gtray.mac.Live, std.Unsafe } {
+    let (script, finder) = look() { w => (w.find_script.clone(), w.finder) }
+    let block = gtray.mac.Mac.result_block() { value, _ =>
+        // The bar may be closed by now
+        if look({ w => w.find_open }) { tell(finder, "find-count", gtray.mac.js_text(value) ?? "null") }
+    }
+    defer objc.once_block_release(move block)
+    eval(web, "$script\ngtrayFind(${std.json.encode(text)}, $step)", block)
+}
+
+// ---- settings ----
+
+pub fn show_settings() needs { gtray.mac.Mac } {
+    let (open, hub, ui) = look() { w => (w.settings, w.hub, w.ui.clone()) }
+    if open is .Some(s) {
+        gtray.mac.Mac.show(s.window, .None)
+        return
+    }
+    let window = gtray.mac.Mac.init_window(gtray.mac.Mac.alloc(gtray.mac.Mac.window_cls()), objc.CgRect.new(0.0, 0.0, 440.0, 400.0), 1 | 2, 2, false)
+    gtray.mac.Mac.set_released(window, false)
+    gtray.mac.Mac.set_tabbing(window, 2)
+    gtray.mac.Mac.set_collection(window, 1 << 9) // no full screen
+    gtray.mac.Mac.set_title(window, gtray.mac.ns("Settings"))
+    gtray.mac.Mac.set_delegate(window, .Some(hub))
+    place_centered(window, 440.0, 400.0)
+    let content = gtray.mac.Mac.content(window)
+    let web = page_view(hub, ui, "settings.html", gtray.mac.Mac.bounds(content), false)
+    gtray.mac.Mac.add_subview(content, web)
+    edit() { w => w.settings = .Some(SettingsWindow { window, web }) }
+    gtray.mac.Mac.show(window, .None)
+    let _ = gtray.mac.Mac.focus(window, .Some(web))
+}
+
+/// Answers whether `window` was the settings window, which it lets go of.
+pub fn on_settings_closing(window: gtray.mac.Obj) -> bool needs { gtray.mac.Mac } {
+    let closing = edit() { w =>
+        let is_settings = w.settings is .Some(s) && s.window == window
+        if is_settings { std.mem.replace(mut w.settings, .None) } else { Option<SettingsWindow>.None }
+    }
+    let .Some(s) = closing else { return false }
+    gtray.mac.Mac.set_navigation_delegate(s.web, .None)
+    gtray.mac.Mac.remove_view(s.web)
+    let _ = gtray.mac.Mac.autorelease(s.web)
+    gtray.mac.Mac.set_delegate(s.window, .None)
+    let _ = gtray.mac.Mac.autorelease(s.window)
+    true
+}

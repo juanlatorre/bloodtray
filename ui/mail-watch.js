@@ -1,0 +1,18 @@
+// Runs beside every page in a world of its own: the page sees neither this nor the app's message
+// handler.
+;(() => {
+  const post = (message) =>
+    window.webkit.messageHandlers.gtrayPage.postMessage(JSON.stringify(message))
+  document.addEventListener('gtray-print', () => post({ op: 'print' }))
+  // What the pointer is on, for the app's additions to WebKit's right-click menu
+  window.addEventListener(
+    'contextmenu',
+    (event) => {
+      const path = event.composedPath()
+      const link = path.find((node) => node instanceof HTMLAnchorElement && node.href)
+      const image = path.find((node) => node instanceof HTMLImageElement)
+      post({ op: 'context', link: link?.href ?? '', image: image?.currentSrc ?? '' })
+    },
+    { capture: true },
+  )
+})()

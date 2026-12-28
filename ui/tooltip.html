@@ -1,8 +1,7 @@
 <!doctype html>
-<!-- Floating account tooltip: rendered in its own tiny frameless window
-     because a DOM tooltip in the sidebar would be covered by the Gmail
-     WebContentsView. The main process sets the text and sizes the window
-     to fit (see the tooltip IPC in main.ts). -->
+<!-- Floating account tooltip: a tiny transparent web view of its own, because a
+     DOM tooltip in the sidebar would be covered by the mail view. The app sets
+     the text and sizes the view to fit. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -26,7 +25,7 @@
     line-height: 1;
     border-radius: 8px;
     white-space: nowrap;
-    user-select: none;
+    -webkit-user-select: none;
   }
   @media (prefers-color-scheme: dark) {
     #pill { background: #e8eaed; color: #202124; }

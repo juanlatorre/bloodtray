@@ -1,0 +1,281 @@
+/// Experimental sign-in through a fresh, throwaway Chrome profile, for when Google refuses the login
+/// inside the app. Real Chrome completes it, and the one session its new profile holds is brought
+/// in.
+///
+/// The account's own data is replaced only after the imported cookies authenticated against the
+/// feed on their own, so a failure anywhere never costs a working session.
+namespace gtray.shell
+
+pub struct Import {
+    pub serial: u64
+    /// The Chrome process.
+    pub task: gtray.mac.Obj
+    /// Temporary folder with the profile.
+    pub dir: str
+    pub is_cancelled: bool = false
+    pub jar: Option<gtray.imports.Jar> = .None
+    pub email: str = ""
+    pub unread: u64 = 0
+    /// Cookies still being stored.
+    pub waiting: u64 = 0
+}
+
+/// Changes the import under way, if there is one, and answers what `f` does.
+priv fn edit_import<R>(f: (mut Import) -> R from { f }) -> Option<R> needs { gtray.mac.Mac } {
+    edit() { w =>
+        match std.mem.replace(mut w.importing, .None) {
+            .Some(i) => {
+                let import = i
+                let out = f(mut import)
+                w.importing = .Some(import)
+                Option.Some(out)
+            }
+            .None => Option<R>.None
+        }
+    }
+}
+
+pub fn offer_chrome(serial: u64) needs { gtray.mac.Live, std.Unsafe } {
+    ask(.Info, "Google blocked sign-in inside GTray", "Google blocks signing in from embedded apps (\"This browser or app may not be secure\"). GTray can open a fresh Google Chrome window for you to sign in there, then bring that session in. This is experimental.", ["Sign in with Chrome…", "Not now"], .OfferImport(serial))
+}
+
+pub fn start_import(serial: u64) needs { gtray.mac.Live, std.Unsafe } {
+    if look({ w => w.importing is .Some(_) || w.app.index(serial) is .None }) {
+        show_window()
+        return
+    }
+    if !(std.sys.Fs.exists(gtray.imports.CHROME) ?? false) {
+        tell_person(.Error, "Google Chrome is required", "This experiment signs in through a fresh Google Chrome window, but Chrome was not found in /Applications.")
+        return
+    }
+    let dir = std.path.join(std.sys.Env.var("TMPDIR") ?? "/tmp", "gtray-login-${new_id()}")
+    let is_made = try {
+        std.sys.Fs.create_dir_mode(dir, 0o700)?
+        true
+    } catch { std.sys.IoError { .. } => false }
+    if !is_made {
+        tell_person(.Error, "Could not open Chrome", "A temporary folder for its profile could not be created.")
+        return
+    }
+    let task = gtray.mac.Mac.new(gtray.mac.Mac.task_cls())
+    gtray.mac.Mac.set_executable(task, gtray.mac.Mac.file_url(gtray.mac.Mac.url_cls(), gtray.mac.ns(gtray.imports.CHROME)))
+    gtray.mac.Mac.set_arguments(task, gtray.mac.list(["--user-data-dir=$dir", "--no-first-run", "--no-default-browser-check", "--new-window", "https://mail.google.com/mail/"]))
+    let quiet = gtray.mac.Mac.null_device(gtray.mac.Mac.file_handle_cls())
+    gtray.mac.Mac.set_stdout(task, quiet)
+    gtray.mac.Mac.set_stderr(task, quiet)
+    if !gtray.mac.Mac.launch(task, 0) {
+        gtray.mac.Mac.release(task)
+        let _ = try std.sys.Fs.remove_tree(dir)
+        tell_person(.Error, "Could not open Chrome", "macOS did not start it.")
+        return
+    }
+    edit() { w => w.importing = .Some(Import { serial, task, dir: dir.clone() }) }
+    // The sheet waits in GTray; Chrome stays in front for the login
+    sheet(look() { w => w.window }, .Info, "Sign in to Google in the Chrome window", "A fresh Chrome window just opened. Sign in to the ONE account you want to add (password, 2FA or security key as usual).\n\nWhen you reach your inbox, come back here and click Import. Chrome will close, then macOS will ask once (via Keychain) to read the session. Nothing leaves your Mac.", ["Import", "Cancel"], .None, .ImportGo)
+}
+
+/// Chrome has to exit before its cookies are read: that is when it writes them all.
+priv fn finish_chrome(is_cancelled: bool) needs { gtray.mac.Live, std.Unsafe } {
+    let task = edit_import() { i =>
+        i.is_cancelled = is_cancelled
+        i.task
+    }
+    let .Some(t) = task else { return }
+    if gtray.mac.Mac.is_running(t) { gtray.mac.Mac.terminate_task(t) }
+    wait_for_chrome(40)
+}
+
+priv fn wait_for_chrome(tries: u64) needs { gtray.mac.Live, std.Unsafe } {
+    let state = look() { w =>
+        match w.importing {
+            .Some(i) => Option.Some((i.task, i.is_cancelled))
+            .None => Option<(gtray.mac.Obj, bool)>.None
+        }
+    }
+    let .Some((task, is_cancelled)) = state else { return }
+    if gtray.mac.Mac.is_running(task) {
+        // Killed after four seconds; from then on it only has to be seen gone
+        if tries == 1 { let _ = gtray.mac.Mac.kill(gtray.mac.Mac.pid(task), 9) }
+        after(0.1, .ChromeQuit(if tries > 0 { tries - 1 } else { 0 }))
+        return
+    }
+    if is_cancelled { end_import() } else { read_session() }
+}
+
+/// Forgets the import and deletes the temporary profile.
+priv fn end_import() needs { gtray.mac.Live } {
+    let ended = edit() { w =>
+        match std.mem.replace(mut w.importing, .None) {
+            .Some(i) => Option.Some((i.task, i.dir.clone()))
+            .None => Option<(gtray.mac.Obj, str)>.None
+        }
+    }
+    let .Some((task, dir)) = ended else { return }
+    gtray.mac.Mac.release(task)
+    let _ = try std.sys.Fs.remove_tree(dir)
+}
+
+/// The app is quitting: the Chrome it opened goes too.
+pub fn abandon_import() needs { gtray.mac.Live } {
+    let task = look() { w =>
+        match w.importing {
+            .Some(i) => Option.Some(i.task)
+            .None => Option<gtray.mac.Obj>.None
+        }
+    }
+    let .Some(t) = task else { return }
+    if gtray.mac.Mac.is_running(t) { let _ = gtray.mac.Mac.kill(gtray.mac.Mac.pid(t), 9) }
+    end_import()
+}
+
+priv fn fail_import(why: str) needs { gtray.mac.Live, std.Unsafe } {
+    let serial = look() { w =>
+        match w.importing {
+            .Some(i) => i.serial
+            .None => 0
+        }
+    }
+    end_import()
+    ask(.Warning, "Import did not work", why, ["Try Again", "Cancel"], .ImportRetry(serial))
+}
+
+priv fn read_session() needs { gtray.mac.Live, std.Unsafe } {
+    let dir = look() { w =>
+        match w.importing {
+            .Some(i) => i.dir.clone()
+            .None => ""
+        }
+    }
+    let read = try { gtray.imports.read_profile(std.path.join(dir, "Default"), dir)? } catch {
+        gtray.imports.Unreadable { why } => {
+            fail_import("Could not read the Chrome session.\n\n$why")
+            return
+        }
+    }
+    let cookies = gtray.mac.Mac.array(gtray.mac.Mac.array_cls())
+    for c in read.cookies {
+        if cookie(c) is .Some(o) { gtray.mac.Mac.push(cookies, o) }
+    }
+    let _ = edit_import() { i => i.jar = .Some(read.clone()) }
+    fetch(feed_url(), .Some(cookies), .Validation)
+}
+
+priv fn cookie(c: gtray.imports.Cookie) -> Option<gtray.mac.Obj> needs { gtray.mac.Mac } {
+    let p = gtray.mac.Mac.dictionary(gtray.mac.Mac.dict_cls())
+    let put = [("Name", c.name.clone()), ("Value", c.value.clone()), ("Domain", c.domain.clone()), ("Path", c.path.clone())]
+    for kv in put { gtray.mac.Mac.put(p, gtray.mac.ns(kv.1), gtray.mac.ns(kv.0)) }
+    if c.secure { gtray.mac.Mac.put(p, gtray.mac.ns("TRUE"), gtray.mac.ns("Secure")) }
+    if c.http_only { gtray.mac.Mac.put(p, gtray.mac.ns("TRUE"), gtray.mac.ns("HttpOnly")) }
+    match c.same_site {
+        .Lax => gtray.mac.Mac.put(p, gtray.mac.ns("lax"), gtray.mac.ns("SameSite"))
+        .Strict => gtray.mac.Mac.put(p, gtray.mac.ns("strict"), gtray.mac.ns("SameSite"))
+        _ => {}
+    }
+    if c.expires is .Some(at) { gtray.mac.Mac.put(p, gtray.mac.Mac.date_unix(gtray.mac.Mac.date_cls(), at.to_f64()), gtray.mac.ns("Expires")) }
+    gtray.mac.Mac.cookie(gtray.mac.Mac.cookie_cls(), p)
+}
+
+/// The imported cookies were tried against the feed.
+priv fn on_validated(result: gtray.feed.Result) needs { gtray.mac.Live, std.Unsafe } {
+    if result is .Ok { count, email: .Some(email), .. } {
+        let serial = edit_import() { i =>
+            i.email = email.clone()
+            i.unread = count
+            i.serial
+        }
+        // The account may have been removed meanwhile
+        let .Some(data) = store_of(serial ?? 0) else {
+            end_import()
+            return
+        }
+        let cleared = gtray.mac.Mac.done_block() { => store_session() }
+        defer objc.once_block_release(move cleared)
+        gtray.mac.Mac.clear_store(data, gtray.mac.Mac.all_data_types(gtray.mac.Mac.store_cls()), gtray.mac.Mac.distant_past(gtray.mac.Mac.date_cls()), cleared)
+        return
+    }
+    fail_import("No signed-in account was detected in the imported session. Make sure you completed the login and reached your inbox, then try again.")
+}
+
+/// Puts the cookies in the account's emptied store, then goes on in `on_session_stored`.
+priv fn store_session() needs { gtray.mac.Live, std.Unsafe } {
+    let state = look() { w =>
+        match w.importing {
+            .Some(i) => Option.Some((i.serial, i.jar.clone() ?? gtray.imports.Jar {}))
+            .None => Option<(u64, gtray.imports.Jar)>.None
+        }
+    }
+    let .Some((serial, jar)) = state else { return }
+    let .Some(data) = store_of(serial) else {
+        end_import()
+        return
+    }
+    let cookies: Vec<gtray.mac.Obj> = []
+    for c in jar.cookies {
+        if cookie(c) is .Some(o) { cookies.push(o) }
+    }
+    let applied = cookies.len()
+    let _ = edit_import() { i => i.waiting = applied }
+    let target = gtray.mac.Mac.cookie_store(data)
+    for c in cookies {
+        let stored = gtray.mac.Mac.done_block() { =>
+            let left = edit_import() { i =>
+                i.waiting -= 1
+                i.waiting
+            }
+            if left == .Some(0) { on_session_stored(applied) }
+        }
+        gtray.mac.Mac.set_cookie(target, c, stored)
+        objc.once_block_release(move stored)
+    }
+}
+
+priv fn on_session_stored(applied: u64) needs { gtray.mac.Live, std.Unsafe } {
+    let at = gtray.journal.stamp(std.sys.Clock.wall())
+    let done = edit() { w =>
+        let out: Option<(u64, str, str, Option<i64>, str)> = .None
+        if w.importing is .Some(i) {
+            let (serial, email, unread) = (i.serial, i.email.clone(), i.unread)
+            let earliest: Option<i64> = match i.jar {
+                .Some(j) => j.earliest_expiry
+                .None => .None
+            }
+            if w.app.index(serial) is .Some(n) {
+                w.app.adopt(n, email, unread, at)
+                out = .Some((serial, email.clone(), w.app.config.accounts[n].id.clone(), earliest, w.app.dir.clone()))
+            }
+        }
+        out
+    }
+    end_import()
+    let .Some((serial, email, id, earliest, dir)) = done else { return }
+    save()
+    gtray.journal.imported(dir, id, email, earliest)
+    reload_inbox(serial)
+    refresh()
+    ask(.Info, "Imported session for $email", "Applied $applied cookies. Keep this account?", ["Keep", "Remove"], .KeepImport(serial))
+}
+
+/// Clears an imported session and returns the account to a clean pending slot.
+pub fn remove_imported(serial: u64) needs { gtray.mac.Live, std.Unsafe } {
+    let .Some(data) = store_of(serial) else { return }
+    let cleared = gtray.mac.Mac.done_block() { => on_imported_removed(serial) }
+    defer objc.once_block_release(move cleared)
+    gtray.mac.Mac.clear_store(data, gtray.mac.Mac.all_data_types(gtray.mac.Mac.store_cls()), gtray.mac.Mac.distant_past(gtray.mac.Mac.date_cls()), cleared)
+}
+
+priv fn on_imported_removed(serial: u64) needs { gtray.mac.Live, std.Unsafe } {
+    let gone = edit() { w =>
+        match w.app.index(serial) {
+            .Some(i) => {
+                w.app.disown(i)
+                Option.Some((w.app.dir.clone(), w.app.config.accounts[i].id.clone()))
+            }
+            .None => Option<(str, str)>.None
+        }
+    }
+    let .Some((dir, id)) = gone else { return }
+    gtray.journal.removed(dir, id)
+    save()
+    reload_inbox(serial)
+    refresh()
+}

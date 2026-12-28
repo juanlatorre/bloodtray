@@ -16,9 +16,9 @@ the unread mail of every account even when the window is closed.
 **Website:** [gtray.app](https://gtray.app) ·
 **Support:** [Ko-fi](https://ko-fi.com/gtray)
 
-> Requires macOS 13+ on Apple Silicon. Each release also attaches an
-> **experimental Windows installer** (`GTray-x64.exe`): unsigned (SmartScreen
-> will warn), no unread badge yet, and closing the window quits the app.
+> Requires macOS 15+ on Apple Silicon. Written in
+> [Blood](https://github.com/anomalyco/blood) on top of the system's own WebKit,
+> so the app is under 3 MB. There is no Windows version.
 
 ## Why
 
@@ -36,13 +36,13 @@ GTray is open source and downloads come only from GitHub Releases (built by
 GitHub Actions from this code, with published checksums):
 
 - **Your sessions never leave your Mac.** Each account uses an isolated
-  browser profile (`session.fromPartition`) stored locally, just like Chrome
-  or Safari. There are no GTray servers; there is no telemetry.
+  WebKit data store on your disk, just like a browser profile. There are no
+  GTray servers; there is no telemetry.
 - **No OAuth, no API permissions.** Counters are read from Gmail's Atom feed
   (`mail.google.com/mail/feed/atom`) with your own cookies. GTray never sees
   your password: the login happens on Google's real page.
-- **Auditable.** All the code is in this repo, and every request the app makes
-  goes to Google — with one exception you control: a daily update check
+- **Auditable.** All the code is in this repo, and every request the app itself
+  makes goes to Google — with one exception you control: a daily update check
   fetches `gtray.app/version.json` (a plain GET, no identifiers, no cookies).
   Turn it off in **GTray → Check for Updates Automatically**.
 
@@ -62,35 +62,43 @@ GitHub Actions from this code, with published checksums):
 
 ## Development
 
-Requires Node 22+. No Xcode needed.
+Requires an Apple Silicon Mac, the Command Line Tools
+(`xcode-select --install`) and Blood 0.0.26:
 
 ```sh
-npm install
-npm run typecheck   # tsc --noEmit
-npm start           # development
-npm run dist        # packages release/mac-arm64/GTray.app (unsigned)
+curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version 0.0.26
 ```
+
+```sh
+blood check src                       # types, ownership, effects
+blood test src/                       # unit tests
+blood run gtray.bundle.main           # builds and signs build/GTray.app
+open build/GTray.app
+blood run gtray.bundle.main -- --dmg  # also build/GTray-arm64.dmg
+```
+
+Coming from the Electron version (0.6 and earlier): this app keeps its data in
+its own folder, so you sign in to each account once more. Both can be installed
+and open at the same time.
 
 Architecture, decisions and non-obvious details: [`CLAUDE.md`](./CLAUDE.md).
 Pending improvements: [`BACKLOG.md`](./BACKLOG.md).
 
 Releases are published with the [`release.yml`](./.github/workflows/release.yml)
-workflow: pushing a `v*` tag makes GitHub Actions build, package the `.dmg`
-(signed and notarized if the repo has the certificates configured) plus the
-experimental Windows `.exe`, and upload them to the Release with their
-checksums. The Windows build is best-effort: if it fails, the release ships
-with the `.dmg` only.
+workflow: pushing a `v*` tag makes GitHub Actions test, build and package the
+`.dmg` (signed and notarized if the repo has the certificates configured), and
+upload it to the Release with its checksums.
 
 ## A note on Google login
 
-Google blocks embedded browsers at login. GTray presents itself with a Firefox
-user agent and hides Chromium's fingerprints so the flow works (see
-`src/main/gmail-preload.ts` and `src/main/views.ts`). This is the most fragile
-part of the project: if Google hardens its detection, it may break until the
-app is updated. If Google still blocks the embedded sign-in, GTray on macOS
-offers an experimental fallback: it opens a real Google Chrome window with a
-fresh throwaway profile for you to sign in, then brings that session into the
-app. Everything stays on your machine — no servers involved.
+Google blocks embedded browsers at login. GTray runs the same WebKit engine as
+Safari and presents itself as the Safari version of your Mac (see
+`src/views.blood`). This is the most fragile part of the project: if Google
+hardens its detection, it may break until the app is updated. If Google blocks
+the embedded sign-in, GTray offers an experimental fallback: it opens a real
+Google Chrome window with a fresh throwaway profile for you to sign in, then
+brings that session into the app. Everything stays on your machine — no servers
+involved.
 
 ## Support
 

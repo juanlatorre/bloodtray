@@ -33,7 +33,18 @@
   margin: 0;
   padding: 0;
   box-sizing: border-box;
-  user-select: none;
+  -webkit-user-select: none;
+}
+
+img {
+  -webkit-user-drag: none;
+}
+
+/* What Chromium gives a button that names no font; WebKit would use the system's */
+button {
+  font-family: Arial;
+  font-size: 13.3333px;
+  color: #000;
 }
 
 html,
@@ -58,7 +69,6 @@ body {
   gap: 0;
   background: var(--sidebar-bg);
   border-right: 1px solid var(--sep);
-  -webkit-app-region: drag;
 }
 
 #accounts {
@@ -89,7 +99,6 @@ body {
   opacity: 0.7;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
   transition: opacity 0.12s ease, transform 0.12s ease;
-  -webkit-app-region: no-drag;
 }
 
 .avatar-img {
@@ -160,7 +169,8 @@ body {
   margin-top: 4px;
   width: 44px;
   height: 44px;
-  border: 2px dashed var(--muted);
+  position: relative;
+  border: 2px solid transparent;
   border-radius: 50%;
   background: transparent;
   color: var(--muted);
@@ -168,13 +178,27 @@ body {
   line-height: 1;
   cursor: pointer;
   opacity: 0.7;
-  -webkit-app-region: no-drag;
+}
+
+/* The dashed ring, drawn: every engine spaces the dashes of a CSS border its own way. These are
+   Chromium's, which has more and shorter ones on a Retina display. */
+#add::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Ccircle cx='22' cy='22' r='21' fill='none' stroke='%23000' stroke-width='2' stroke-dasharray='6 4.1496' transform='rotate(-90 22 22)'/%3E%3C/svg%3E");
+}
+
+@media (min-resolution: 2dppx) {
+  #add::before {
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Ccircle cx='22' cy='22' r='21' fill='none' stroke='%23000' stroke-width='2' stroke-dasharray='4 1.9977' transform='rotate(-90 22 22)'/%3E%3C/svg%3E");
+  }
 }
 
 #add:hover {
   opacity: 1;
   color: var(--muted-strong);
-  border-color: var(--muted-strong);
 }
 
 /* Full-width top row (light gray). The macOS traffic lights live here. */
@@ -189,7 +213,6 @@ body {
   justify-content: center;
   background: var(--topbar-bg);
   border-bottom: 1px solid var(--sep);
-  -webkit-app-region: drag;
 }
 
 /* Tab strip of the active account. With only the inbox open it renders as
@@ -223,7 +246,6 @@ body {
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
-  -webkit-app-region: no-drag;
 }
 
 .tab:hover {
@@ -284,7 +306,6 @@ body {
   cursor: pointer;
   opacity: 0.85;
   transition: opacity 0.12s ease, background 0.12s ease;
-  -webkit-app-region: no-drag;
 }
 
 .app-btn:hover {
@@ -310,7 +331,6 @@ body {
   /* Ink pill, same palette as the account tooltip (tooltip.html) */
   background: #202124;
   border-radius: 8px;
-  -webkit-app-region: no-drag;
 }
 
 #update.hidden {
@@ -364,7 +384,17 @@ body {
   cursor: pointer;
   opacity: 0.75;
   transition: opacity 0.12s ease, background 0.12s ease;
-  -webkit-app-region: no-drag;
+}
+
+/* WebKit draws small emoji larger than Chromium. The size that matches its 12px: */
+#donate .emoji {
+  font-size: 11px;
+}
+
+@media (min-resolution: 2dppx) {
+  #donate .emoji {
+    font-size: 9px;
+  }
 }
 
 #donate:hover {

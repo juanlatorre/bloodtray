@@ -1,7 +1,6 @@
 <!doctype html>
-<!-- Settings window. A regular titled BrowserWindow (not a child overlay:
-     nothing covers it), one tab for now. Talks to main via the `settings`
-     preload API; main pushes fresh state on every change. -->
+<!-- Settings window, one tab for now. Talks to the app through bridge.js; the
+     app pushes fresh state on every change. -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -17,7 +16,6 @@
     font-family: 'Lexend', -apple-system, sans-serif;
     background: #f5f5f7;
     color: #1d2129;
-    user-select: none;
     -webkit-user-select: none;
   }
   #tabs {
@@ -41,7 +39,11 @@
     color: #5d6472;
     cursor: pointer;
   }
-  #tabs .tab .icon { font-size: 17px; }
+  /* WebKit draws small emoji larger than Chromium. The sizes that match its 17px: */
+  #tabs .tab .icon { font-size: 16px; line-height: 27px; height: 27px; }
+  @media (min-resolution: 2dppx) {
+    #tabs .tab .icon { font-size: 13px; line-height: 22.5px; height: 22.5px; }
+  }
   #tabs .tab.active { background: #dcdde3; color: #1d2129; }
   main { padding: 18px 20px 20px; }
   .row {
@@ -50,7 +52,26 @@
     gap: 10px;
     cursor: pointer;
   }
-  .row input { margin-top: 3px; accent-color: #1a73e8; }
+  /* Chromium's checkbox, drawn: WebKit's own is smaller and rounder */
+  input[type='checkbox'] {
+    -webkit-appearance: none;
+    flex: none;
+    width: 13px;
+    height: 13px;
+    border: 1px solid #767676;
+    border-radius: 2px;
+    background: #ffffff;
+  }
+  input[type='checkbox']:hover { border-color: #4f4f4f; }
+  input[type='checkbox']:disabled { border-color: #cecece; background: #f4f4f4; }
+  input[type='checkbox']:checked {
+    border: none;
+    background: #1a73e8 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 13'%3E%3Cpath d='M2.6 6.5 5.2 9.1 10.4 2.6' fill='none' stroke='%23fff' stroke-width='2.08'/%3E%3C/svg%3E");
+  }
+  input[type='checkbox']:checked:disabled {
+    background: #cecece url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 13'%3E%3Cpath d='M2.6 6.5 5.2 9.1 10.4 2.6' fill='none' stroke='%23ebebeb' stroke-width='2.08'/%3E%3C/svg%3E");
+  }
+  .row input { margin-top: 3px; }
   .row .name { font-size: 13px; font-weight: 420; }
   .row .hint { font-size: 11px; color: #5d6472; margin-top: 2px; line-height: 1.45; }
   #accounts-box {
@@ -124,7 +145,6 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .account input { accent-color: #1a73e8; }
   #empty { font-size: 12px; color: #5d6472; padding: 12px 0; }
 </style>
 </head>
@@ -149,6 +169,7 @@
     <div id="accounts"></div>
   </div>
 </main>
+<script src="bridge.js"></script>
 <script>
   const master = document.getElementById('master')
   const box = document.getElementById('accounts-box')

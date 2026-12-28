@@ -1,0 +1,15 @@
+namespace gtray.updates_tests
+
+test "versions compare by number, not by text" {
+    assert gtray.updates.is_newer("0.10.0", "0.9.9") && gtray.updates.is_newer("1.0", "0.9.9")
+    assert gtray.updates.is_newer("0.6.0.1", "0.6.0") && !gtray.updates.is_newer("0.6", "0.6.0")
+    assert !gtray.updates.is_newer("0.6.0", "0.6.0") && !gtray.updates.is_newer("0.5.9", "0.6.0")
+    assert !gtray.updates.is_newer("1.0-beta", "0.6.0") && !gtray.updates.is_newer("", "0.6.0")
+}
+
+test "version.json is read strictly" {
+    assert gtray.updates.read(200, r#"{ "version": "0.8.1" }"#) == .Some("0.8.1")
+    assert gtray.updates.read(200, r#"{ "version": 3 }"#) is .None && gtray.updates.read(200, "<html>") is .None
+    assert gtray.updates.read(200, r#"{ "version": "<b>1</b>" }"#) is .None
+    assert gtray.updates.read(404, r#"{ "version": "0.8.1" }"#) is .None && gtray.updates.read(0, "") is .None
+}

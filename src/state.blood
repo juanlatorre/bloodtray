@@ -1,0 +1,278 @@
+/// What the app knows: the saved config and, per account, its counters and tabs. No Cocoa calls
+/// here, so the rules (who gets polled, what a feed answer changes, which mail is new) are tested
+/// without a window.
+namespace gtray.state
+
+const POLL_ESTABLISHED_MS: u64 = 60_000
+/// A freshly added account: detect the login quickly.
+const POLL_PENDING_MS: u64 = 5_000
+
+/// The running side of the account at the same index of `config.accounts`.
+pub struct Slot {
+    /// Names the account in timers and menus, which can't carry its id. Never reused.
+    pub serial: u64
+    pub unread: u64 = 0
+    pub auth_error: bool = false
+    /// Milliseconds of the monotonic clock; `.None` before the first poll.
+    pub last_poll: Option<u64> = .None
+    /// Number of the latest poll: an older one that answers late is dropped.
+    pub poll: u64 = 0
+    /// Unread ids as of the last successful poll. `.None` until then, so launching never announces
+    /// mail that was already there.
+    pub seen: Option<Vec<str>> = .None
+    /// Number of the latest title change (see `gtray.shell.on_title`).
+    pub activity: u64 = 0
+    /// Google's "browser may not be secure" page was already reported.
+    pub block_reported: bool = false
+    pub strip: gtray.tabs.Strip<gtray.mac.Obj>
+}
+
+pub struct App {
+    pub dir: str
+    pub config: gtray.config.Data
+    pub slots: Vec<Slot> = []
+    pub serials: u64 = 0
+    /// Unique suffix for document tab keys.
+    pub docs: u64 = 0
+    /// Latest published version, when newer than ours.
+    pub update: Option<str> = .None
+}
+
+/// What a feed answer changed.
+@derive(Eq, Show)
+pub struct Change {
+    /// The sidebar and the badge need a refresh.
+    pub shown: bool = false
+    /// The config changed.
+    pub saved: bool = false
+    /// Mail to announce.
+    pub fresh: Vec<gtray.feed.Message> = []
+    /// For an imported session, whether it is alive.
+    pub alive: Option<bool> = .None
+}
+
+pub fn App.new(dir: str, config: gtray.config.Data) -> App {
+    let a = App { dir: dir.clone(), config: config.clone() }
+    for _ in 0..config.accounts.len() { a.open_slot() }
+    let active = config.active_account_id.clone() ?? ""
+    if config.find(active) is .None {
+        a.config.active_account_id = if config.accounts.is_empty() { .None } else { .Some(config.accounts[0].id.clone()) }
+    }
+    a
+}
+
+priv fn App.open_slot(mut a: App) {
+    a.serials += 1
+    a.slots.push(Slot { serial: a.serials, strip: gtray.tabs.Strip<gtray.mac.Obj> {} })
+}
+
+pub fn App.index(a: App, serial: u64) -> Option<u64> {
+    for i in 0..a.slots.len() {
+        if a.slots[i].serial == serial { return .Some(i) }
+    }
+    .None
+}
+
+pub fn App.active(a: App) -> Option<u64> {
+    a.config.find(a.config.active_account_id.clone() ?? "")
+}
+
+/// Adds a pending account and answers its index.
+pub fn App.add(mut a: App, id: str) -> u64 {
+    let i = a.config.accounts.len()
+    a.config.accounts.push(gtray.config.Account.pending(id, i))
+    a.open_slot()
+    i
+}
+
+/// Forgets an account. If it was the active one, the first that is left takes its place.
+pub fn App.remove(mut a: App, i: u64) {
+    let id = a.config.accounts[i].id.clone()
+    let _ = try a.config.accounts.remove(i)
+    let _ = try a.slots.remove(i)
+    if a.config.active_account_id == .Some(id) {
+        a.config.active_account_id = if a.config.accounts.is_empty() { .None } else { .Some(a.config.accounts[0].id.clone()) }
+    }
+}
+
+/// The account `step` places after the active one, wrapping around; `.None` with fewer than two.
+pub fn App.neighbor(a: App, step: i64) -> Option<u64> {
+    let n = a.slots.len().to_i64()
+    if n < 2 { return .None }
+    let at = (a.active() ?? 0).to_i64()
+    .Some(((at + step + n) % n).to_u64())
+}
+
+/// The accounts whose feed is due at `now`.
+pub fn App.due(a: App, now: u64, force: bool) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..a.slots.len() {
+        let wait = if a.config.accounts[i].email is .Some(_) { POLL_ESTABLISHED_MS } else { POLL_PENDING_MS }
+        let is_due = match a.slots[i].last_poll {
+            .None => true
+            .Some(last) => now >= last + wait
+        }
+        if force || is_due { out.push(a.slots[i].serial) }
+    }
+    out
+}
+
+/// Starts a poll and answers its number.
+pub fn App.start_poll(mut a: App, i: u64, now: u64) -> u64 {
+    a.slots[i].last_poll = .Some(now)
+    a.slots[i].poll += 1
+    a.slots[i].poll
+}
+
+/// Applies the answer to poll number `poll` of account `i`.
+pub fn App.apply_feed(mut a: App, i: u64, poll: u64, result: gtray.feed.Result) -> Change {
+    let change = Change {}
+    if a.slots[i].poll != poll { return change }
+    let account = a.config.accounts[i].clone()
+    match result {
+        .Ok { count, email, messages } => {
+            change.shown = a.slots[i].unread != count || a.slots[i].auth_error
+            a.slots[i].unread = count
+            a.slots[i].auth_error = false
+            if a.slots[i].seen is .Some(seen) && a.config.notifications && account.wants_mail() && account.email is .Some(_) {
+                change.fresh = gtray.feed.fresh(messages, seen)
+            }
+            a.slots[i].seen = .Some(gtray.feed.ids(messages))
+            if account.email is .None && email is .Some(address) {
+                a.config.accounts[i].email = .Some(address.clone())
+                a.config.accounts[i].name = gtray.config.local_part(address)
+                change.saved = true
+                change.shown = true
+            }
+            if account.is_imported() { change.alive = .Some(true) }
+        }
+        .Auth => {
+            if account.email is .Some(_) && !a.slots[i].auth_error {
+                a.slots[i].auth_error = true
+                a.slots[i].unread = 0
+                change.shown = true
+                if account.is_imported() { change.alive = .Some(false) }
+            }
+        }
+        .Network => {} // keep the last known count
+    }
+    change
+}
+
+/// Puts the account a Chrome session signed in to into slot `i`, in place of what was there.
+pub fn App.adopt(mut a: App, i: u64, email: str, count: u64, at: str) {
+    let account = a.config.accounts[i].clone()
+    account.imported = .Some(true)
+    account.imported_at = .Some(at.clone())
+    account.email = .Some(email.clone())
+    account.name = gtray.config.local_part(email)
+    account.photo_url = .None
+    a.config.accounts[i] = account
+    a.reset_counters(i)
+    a.slots[i].unread = count
+}
+
+/// Returns account `i` to a clean pending slot.
+pub fn App.disown(mut a: App, i: u64) {
+    let account = a.config.accounts[i].clone()
+    account.imported = .None
+    account.imported_at = .None
+    account.email = .None
+    account.name = "Account"
+    account.photo_url = .None
+    a.config.accounts[i] = account
+    a.reset_counters(i)
+}
+
+/// Also outdates a poll in flight, which asked with the old session.
+priv fn App.reset_counters(mut a: App, i: u64) {
+    a.slots[i].unread = 0
+    a.slots[i].auth_error = false
+    a.slots[i].last_poll = .None
+    a.slots[i].seen = .None
+    a.slots[i].poll += 1
+    a.slots[i].block_reported = false
+}
+
+pub fn App.unread(a: App) -> u64 {
+    let total: u64 = 0
+    for s in a.slots { total += s.unread }
+    total
+}
+
+// What the pages show, as they read it.
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct SideAccount {
+    id: str
+    name: str
+    email: Option<str>
+    color: str
+    photo_url: Option<str>
+    unread: u64
+    auth_error: bool
+    active: bool
+    pending: bool
+}
+
+@derive(std.Json)
+pub struct SideTab { pub id: str, pub app: str, pub title: Option<str> }
+
+@derive(std.Json)
+priv struct SideUpdate { version: str }
+
+@derive(std.Json)
+priv struct SideTabs { open: Vec<SideTab>, active: str }
+
+@derive(std.Json)
+priv struct Side { accounts: Vec<SideAccount>, update: Option<SideUpdate>, tabs: Option<SideTabs> }
+
+/// The sidebar page's state. `tabs` is the active account's strip, whose document titles only the
+/// web views know.
+pub fn App.side_json(a: App, tabs: Vec<SideTab>) -> str {
+    let accounts: Vec<SideAccount> = []
+    let active = a.active()
+    for i in 0..a.slots.len() {
+        let c = a.config.accounts[i].clone()
+        accounts.push(SideAccount {
+            id: c.id.clone()
+            name: c.name.clone()
+            pending: c.email is .None
+            email: c.email.clone()
+            color: c.color.clone()
+            photo_url: c.photo_url.clone()
+            unread: a.slots[i].unread
+            auth_error: a.slots[i].auth_error
+            active: active == .Some(i)
+        })
+    }
+    let update: Option<SideUpdate> = .None
+    if a.update is .Some(version) && a.config.dismissed_update_version != .Some(version.clone()) {
+        update = .Some(SideUpdate { version: version.clone() })
+    }
+    let strip: Option<SideTabs> = .None
+    if active is .Some(i) { strip = .Some(SideTabs { open: tabs.clone(), active: a.slots[i].strip.active.clone() }) }
+    std.json.encode(Side { accounts, update, tabs: strip })
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct SettingsAccount { id: str, label: str, color: str, photo_url: Option<str>, notify: bool }
+
+@derive(std.Json)
+priv struct Settings { notifications: bool, accounts: Vec<SettingsAccount> }
+
+pub fn App.settings_json(a: App) -> str {
+    let accounts: Vec<SettingsAccount> = []
+    for c in a.config.accounts {
+        accounts.push(SettingsAccount {
+            id: c.id.clone()
+            label: c.label()
+            color: c.color.clone()
+            photo_url: c.photo_url.clone()
+            notify: c.wants_mail()
+        })
+    }
+    std.json.encode(Settings { notifications: a.config.notifications, accounts })
+}

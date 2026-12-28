@@ -1,7 +1,7 @@
 <!doctype html>
-<!-- Find-on-page bar. Lives in a small focusable frameless child window
-     (like tooltip.html) because the Gmail WebContentsView would cover any
-     HTML overlay. Talks to main via the `findbar` preload API. -->
+<!-- Find-on-page bar. Lives in a small transparent web view of its own above the
+     mail view, which would cover any HTML overlay of the sidebar page. Talks to
+     the app through bridge.js. -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -35,7 +35,7 @@
   button {
     width: 24px; height: 24px; border: none; border-radius: 6px;
     background: transparent; color: #5d6472;
-    font: 400 15px/1 -apple-system, sans-serif; cursor: pointer;
+    font: 400 15px/1 Helvetica, 'Zapf Dingbats', sans-serif; cursor: pointer;
   }
   button:hover { background: #f2f2f5; color: #1d2129; }
   button:disabled { opacity: 0.35; cursor: default; }
@@ -50,6 +50,7 @@
   <button id="next" title="Next (↩)">›</button>
   <button id="close" title="Close (esc)">✕</button>
 </div>
+<script src="bridge.js"></script>
 <script>
   const q = document.getElementById('q')
   const count = document.getElementById('count')

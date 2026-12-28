@@ -1,0 +1,120 @@
+namespace gtray.state_tests
+
+fn app(emails: Vec<str>) -> gtray.state.App {
+    let d = gtray.config.Data {}
+    for i in 0..emails.len() {
+        let a = gtray.config.Account.pending("id$i", i)
+        if !emails[i].is_empty() { a.email = .Some(emails[i].clone()) }
+        d.accounts.push(a)
+    }
+    gtray.state.App.new("/d", d)
+}
+
+fn mail(ids: Vec<str>) -> gtray.feed.Result {
+    .Ok {
+        count: ids.len()
+        email: .Some("ana@example.com")
+        messages: [gtray.feed.Message { id: i.clone(), subject: "", from: "" } for i in ids]
+    }
+}
+
+test "an unknown active account falls back to the first" {
+    let d = gtray.config.Data { accounts: [gtray.config.Account.pending("a", 0), gtray.config.Account.pending("b", 1)], active_account_id: .Some("gone") }
+    assert gtray.state.App.new("/d", d).active() == .Some(0)
+    d.active_account_id = .Some("b")
+    assert gtray.state.App.new("/d", d).active() == .Some(1)
+    assert gtray.state.App.new("/d", gtray.config.Data {}).active() is .None
+}
+
+test "pending accounts poll every 5 s, signed-in ones every 60 s" {
+    let a = app(["ana@example.com", ""])
+    assert a.due(0, false) == [1, 2]
+    let _ = a.start_poll(0, 0)
+    let _ = a.start_poll(1, 0)
+    assert a.due(4_999, false).is_empty() && a.due(5_000, false) == [2] && a.due(60_000, false) == [1, 2]
+    assert a.due(1, true) == [1, 2]
+}
+
+test "the first poll only primes; later ones announce new mail" {
+    let a = app(["ana@example.com"])
+    a.config.notifications = true
+    let p = a.start_poll(0, 0)
+    let first = a.apply_feed(0, p, mail(["1", "2"]))
+    assert first.shown && first.fresh.is_empty() && !first.saved && a.unread() == 2
+    p = a.start_poll(0, 1)
+    let second = a.apply_feed(0, p, mail(["3", "1", "2"]))
+    assert second.fresh.len() == 1 && second.fresh[0].id == "3"
+    a.config.accounts[0].notify = .Some(false)
+    p = a.start_poll(0, 2)
+    assert a.apply_feed(0, p, mail(["4"])).fresh.is_empty()
+    a.config.accounts[0].notify = .None
+    a.config.notifications = false
+    p = a.start_poll(0, 3)
+    assert a.apply_feed(0, p, mail(["5"])).fresh.is_empty()
+}
+
+test "a late answer to an older poll is dropped" {
+    let a = app(["ana@example.com"])
+    let old = a.start_poll(0, 0)
+    let new = a.start_poll(0, 1)
+    assert a.apply_feed(0, new, mail(["1"])).shown && !a.apply_feed(0, old, mail(["1", "2"])).shown && a.unread() == 1
+}
+
+test "a pending account learns its address, once" {
+    let a = app([""])
+    let p = a.start_poll(0, 0)
+    assert !a.apply_feed(0, p, .Auth).shown && !a.slots[0].auth_error
+    p = a.start_poll(0, 1)
+    let c = a.apply_feed(0, p, mail([]))
+    assert c.saved && c.shown && a.config.accounts[0].email == .Some("ana@example.com") && a.config.accounts[0].name == "ana"
+    p = a.start_poll(0, 2)
+    assert !a.apply_feed(0, p, mail([])).saved
+}
+
+test "a lost session clears the count; a lost network does not" {
+    let a = app(["ana@example.com"])
+    a.config.accounts[0].imported = .Some(true)
+    let p = a.start_poll(0, 0)
+    assert a.apply_feed(0, p, mail(["1"])).alive == .Some(true)
+    p = a.start_poll(0, 1)
+    assert a.apply_feed(0, p, .Network) == gtray.state.Change {} && a.unread() == 1
+    p = a.start_poll(0, 2)
+    let died = a.apply_feed(0, p, .Auth)
+    assert died.shown && died.alive == .Some(false) && a.unread() == 0 && a.slots[0].auth_error
+    p = a.start_poll(0, 3)
+    assert a.apply_feed(0, p, .Auth) == gtray.state.Change {}
+}
+
+test "adding, cycling and removing accounts" {
+    let a = app(["a@x.y", "b@x.y"])
+    assert a.neighbor(1) == .Some(1) && a.neighbor(-1) == .Some(1) && app(["a@x.y"]).neighbor(1) is .None
+    assert a.add("new") == 2 && a.config.accounts[2].name == "Account 3" && a.slots[2].serial == 3
+    a.config.active_account_id = .Some("id1")
+    a.remove(1)
+    assert a.active() == .Some(0) && a.slots.len() == 2 && a.index(2) is .None && a.index(3) == .Some(1)
+    a.remove(1)
+    a.remove(0)
+    assert a.active() is .None && a.config.active_account_id is .None
+    assert a.add("again") == 0 && a.slots[0].serial == 4
+}
+
+test "an imported session takes over a slot, and leaves it clean" {
+    let a = app([""])
+    let old = a.start_poll(0, 0)
+    a.adopt(0, "zoe@example.com", 3, "2026-01-02T00:00:00.000Z")
+    assert a.config.accounts[0].label() == "zoe@example.com" && a.config.accounts[0].is_imported() && a.unread() == 3
+    assert !a.apply_feed(0, old, .Auth).shown && a.unread() == 3
+    a.disown(0)
+    assert a.config.accounts[0].label() == "Account" && !a.config.accounts[0].is_imported() && a.unread() == 0
+}
+
+test "the pages get the shape they read" {
+    let a = app(["ana@example.com", ""])
+    a.update = .Some("9.0.0")
+    let json = a.side_json([gtray.state.SideTab { id: "gmail", app: "gmail", title: .None }])
+    assert json == r##"{"accounts":[{"id":"id0","name":"Account 1","email":"ana@example.com","color":"#1a73e8","photoUrl":null,"unread":0,"authError":false,"active":true,"pending":false},{"id":"id1","name":"Account 2","email":null,"color":"#188038","photoUrl":null,"unread":0,"authError":false,"active":false,"pending":true}],"update":{"version":"9.0.0"},"tabs":{"open":[{"id":"gmail","app":"gmail","title":null}],"active":"gmail"}}"##
+    a.config.dismissed_update_version = .Some("9.0.0")
+    assert a.side_json([]).contains(r#""update":null"#)
+    assert gtray.state.App.new("/d", gtray.config.Data {}).side_json([]) == r#"{"accounts":[],"update":null,"tabs":null}"#
+    assert a.settings_json() == r##"{"notifications":false,"accounts":[{"id":"id0","label":"ana@example.com","color":"#1a73e8","photoUrl":null,"notify":true},{"id":"id1","label":"Account 2","color":"#188038","photoUrl":null,"notify":true}]}"##
+}

@@ -1,0 +1,120 @@
+/// Local log of the Chrome sign-in experiment, to judge how long imported sessions last: when each
+/// was imported, how many launches it survived, when it last worked and when it died. Never holds
+/// cookie values. It is a file of its own in the data folder, easy to read or delete.
+namespace gtray.journal
+
+@derive(std.Json, Eq, Show)
+@std.Json(rename_all: "camelCase")
+pub struct Entry {
+    pub email: Option<str> = .None
+    pub profile: str
+    pub imported_at: str
+    /// Soonest cookie expiry at import time.
+    pub earliest_expiry: Option<str> = .None
+    /// App launches survived with the session still present.
+    pub launches: u64 = 0
+    /// Last time the feed authenticated.
+    pub last_seen_ok: Option<str> = .None
+    /// First time the feed reported a signed-out session.
+    pub died_at: Option<str> = .None
+}
+
+@derive(std.Json)
+pub struct Log { pub accounts: Map<str, Entry> = Map.new() }
+
+pub fn path_in(dir: str) -> str { std.path.join(dir, "import-experiment.json") }
+
+/// RFC 3339 UTC to the millisecond, as JavaScript writes dates.
+pub fn stamp(t: std.time.Timestamp) -> str {
+    let text = std.time.format_rfc3339(std.time.Timestamp { ns: t.ns - t.ns % 1_000_000_000 })
+    let ms = (t.ns / 1_000_000 % 1000).to_u64()
+    let pad = if ms < 10 { "00" } else if ms < 100 { "0" } else { "" }
+    text.replace("Z", ".$pad${ms}Z")
+}
+
+priv fn now() -> str needs { std.sys.Clock } { stamp(std.sys.Clock.wall()) }
+
+pub fn read(dir: str) -> Log needs { std.sys.Fs } {
+    std.json.decode<Log>(std.sys.Fs.read_text(path_in(dir)) ?? "{}") ?? Log {}
+}
+
+/// A log that can't be written is only a lost measurement.
+priv fn write(dir: str, log: Log) needs { std.sys.Fs } {
+    let _ = try std.sys.Fs.write_atomic(path_in(dir), std.json.encode_pretty(log))
+}
+
+pub fn imported(dir: str, id: str, email: str, earliest_expiry: Option<i64>) needs { std.sys.Fs, std.sys.Clock } {
+    let log = read(dir)
+    log.accounts.insert(id.clone(), Entry {
+        email: .Some(email.clone())
+        profile: "fresh Chrome"
+        imported_at: now()
+        earliest_expiry: match earliest_expiry {
+            .Some(at) => .Some(stamp(std.time.Timestamp { ns: at * 1_000_000_000 }))
+            .None => .None
+        }
+    })
+    write(dir, log)
+}
+
+/// Called once per app launch for each still-imported account.
+pub fn launched(dir: str, id: str) needs { std.sys.Fs } {
+    let log = read(dir)
+    let .Some(e) = log.accounts.lookup(id) else { return }
+    e.launches += 1
+    log.accounts.insert(id.clone(), e)
+    write(dir, log)
+}
+
+/// The feed poller is the durability sensor: it authenticates every minute.
+pub fn alive(dir: str, id: str) needs { std.sys.Fs, std.sys.Clock } {
+    let log = read(dir)
+    let .Some(e) = log.accounts.lookup(id) else { return }
+    e.last_seen_ok = .Some(now())
+    e.died_at = .None // a later success clears a transient blip
+    log.accounts.insert(id.clone(), e)
+    write(dir, log)
+}
+
+/// Records only the first death.
+pub fn died(dir: str, id: str) needs { std.sys.Fs, std.sys.Clock } {
+    let log = read(dir)
+    let .Some(e) = log.accounts.lookup(id) else { return }
+    if e.died_at is .Some(_) { return }
+    e.died_at = .Some(now())
+    log.accounts.insert(id.clone(), e)
+    write(dir, log)
+}
+
+pub fn removed(dir: str, id: str) needs { std.sys.Fs } {
+    let log = read(dir)
+    let _ = log.accounts.shift_remove(id)
+    write(dir, log)
+}
+
+priv fn day(at: str) -> str { at[0..at.floor_char_boundary(std.num.min(at.len(), 10))].clone() }
+
+/// Text for the "Show Import Experiment Log" menu item.
+pub fn summary(dir: str) -> str needs { std.sys.Fs, std.sys.Clock } {
+    let log = read(dir)
+    if log.accounts.len() == 0 { return "No imported sessions recorded yet." }
+    let wall = std.sys.Clock.wall()
+    let parts: Vec<str> = []
+    for e in log.accounts.values() {
+        let since = std.time.parse_rfc3339(e.imported_at) ?? wall
+        // Whole days, rounded to the nearest
+        let days = ((wall.ns - since.ns) / 1_000_000_000 + 43_200) / 86_400
+        let status = match e.died_at {
+            .Some(at) => "died ${day(at)}"
+            .None => "alive"
+        }
+        let text = "• ${e.email.clone() ?? "(unknown)"} — from ${e.profile}\n  imported ${day(e.imported_at)} (${days}d ago), ${e.launches} launches, $status"
+        if e.last_seen_ok is .Some(at) {
+            let minute = at[0..at.floor_char_boundary(std.num.min(at.len(), 16))].clone()
+            text.push("\n  last ok: ${minute.replace("T", " ")}")
+        }
+        if e.earliest_expiry is .Some(at) { text.push("\n  earliest cookie expiry: ${day(at)}") }
+        parts.push(text)
+    }
+    std.text.join(parts, "\n\n")
+}

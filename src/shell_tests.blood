@@ -1,0 +1,31 @@
+namespace gtray.shell
+
+test "a menu tag carries its command and account" {
+    assert command_of(Command.Settings.tag(0)) == .Some((.Settings, 0))
+    assert command_of(Command.SaveImage.tag(0)) == .Some((.SaveImage, 0))
+    assert command_of(Command.RemoveAccount.tag(7)) == .Some((.RemoveAccount, 7))
+    for c in COMMANDS { assert command_of(c.tag(3)) == .Some((c, 3)) }
+    assert command_of(-1) is .None
+    assert command_of(63) is .None
+}
+
+test "a download never replaces a file" {
+    provide { std.sys.Host } {
+        let dir = std.path.join(std.sys.Env.var("TMPDIR") ?? "/tmp", "gtray-test-${std.sys.Process.pid()}")
+        std.sys.Fs.make_dir_all(dir)?
+        assert free_path(dir, "a.tar.gz") == "$dir/a.tar.gz"
+        std.sys.Fs.write("$dir/a.tar.gz", [])?
+        assert free_path(dir, "a.tar.gz") == "$dir/a.tar (1).gz"
+        std.sys.Fs.write("$dir/a.tar (1).gz", [])?
+        assert free_path(dir, "a.tar.gz") == "$dir/a.tar (2).gz"
+        std.sys.Fs.write("$dir/.env", [])?
+        assert free_path(dir, ".env") == "$dir/.env (1)"
+        std.sys.Fs.remove_tree(dir)?
+    }
+}
+
+test "the package and the app have the same version" {
+    provide { std.sys.Host } {
+        assert std.sys.Fs.read_text("package.blood")?.contains("version: \"$VERSION\"")
+    }
+}

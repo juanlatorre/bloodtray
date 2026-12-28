@@ -1,0 +1,106 @@
+/// Gmail's Atom feed: the inbox unread count, the account's address and its newest unread mail,
+/// read with the session's own cookies (no OAuth, no Gmail API).
+namespace gtray.feed
+
+pub const URL: str = "https://mail.google.com/mail/feed/atom"
+
+/// One unread message, enough to build a notification.
+@derive(Eq, Show)
+pub struct Message {
+    pub id: str
+    pub subject: str
+    pub from: str
+    /// Opens the conversation.
+    pub link: Option<str> = .None
+}
+
+@derive(Eq, Show)
+pub enum Result {
+    Ok { count: u64, email: Option<str>, messages: Vec<Message> }
+    /// Not signed in.
+    Auth
+    /// Offline, or the server failed: nothing is known about the session.
+    Network
+}
+
+/// The feed is XML with a fixed, flat shape: decode the few escapes Gmail emits.
+priv fn decode_entities(text: str) -> str {
+    text
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&amp;", "&")
+}
+
+/// The text between the first `open` at or after `from` and the `close` that follows it, with the
+/// offset just past that `close`.
+priv fn between(text: str, open: str, close: str, from: u64 = 0) -> Option<(str, u64)> {
+    let start = text.find_from(open, from) catch { NotFound => return .None }
+    let body = start + open.len()
+    let end = text.find_from(close, body) catch { NotFound => return .None }
+    .Some((text[body..end].clone(), end + close.len()))
+}
+
+priv fn field(entry: str, tag: str) -> Option<str> {
+    let .Some(hit) = between(entry, "<$tag>", "</$tag>") else { return .None }
+    .Some(decode_entities(hit.0))
+}
+
+/// The `href` of the entry's first `<link ...>` tag that has one.
+priv fn link_of(entry: str) -> Option<str> {
+    let at: u64 = 0
+    while between(entry, "<link", ">", at) is .Some(tag) {
+        if between(tag.0, "href=\"", "\"") is .Some(href) { return .Some(decode_entities(href.0)) }
+        at = tag.1
+    }
+    .None
+}
+
+priv fn messages_of(body: str) -> Vec<Message> {
+    let out: Vec<Message> = []
+    let at: u64 = 0
+    while between(body, "<entry>", "</entry>", at) is .Some(entry) {
+        at = entry.1
+        let id = field(entry.0, "id") ?? ""
+        if !id.is_empty() {
+            out.push(Message {
+                id
+                subject: field(entry.0, "title") ?? ""
+                from: field(entry.0, "name") ?? ""
+                link: link_of(entry.0)
+            })
+        }
+    }
+    out
+}
+
+/// The address in the feed's title, "Gmail - Inbox for ana@example.com".
+priv fn email_of(body: str) -> Option<str> {
+    let .Some(hit) = between(body, "Inbox for ", "</") else { return .None }
+    if hit.0.is_empty() || hit.0.contains(" ") || hit.0.contains("\n") { return .None }
+    .Some(hit.0)
+}
+
+/// Reads the answer of a feed request. `status` is 0 when no answer came.
+pub fn read(status: i64, body: str) -> Result {
+    if status == 401 { return .Auth }
+    if status < 200 || status > 299 { return .Network }
+    // Without a session, Gmail redirects to the login page (HTML without <fullcount>)
+    let .Some(raw) = between(body, "<fullcount>", "</fullcount>") else { return .Auth }
+    let count = std.num.parse_u64(raw.0) catch { _ => return .Auth }
+    .Ok { count, email: email_of(body), messages: messages_of(body) }
+}
+
+/// The messages whose id is not in `seen`.
+pub fn fresh(messages: Vec<Message>, seen: Vec<str>) -> Vec<Message> {
+    let out: Vec<Message> = []
+    for m in messages {
+        if !seen.contains(m.id) { out.push(m.clone()) }
+    }
+    out
+}
+
+pub fn ids(messages: Vec<Message>) -> Vec<str> {
+    [m.id.clone() for m in messages]
+}

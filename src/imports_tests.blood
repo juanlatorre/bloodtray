@@ -1,0 +1,41 @@
+namespace gtray.imports_tests
+
+// Vectors made with openssl: AES-128-CBC, an IV of 16 spaces, the key of the password "peanuts".
+const OLD: str = "763130af0ec0c08e83add870ad912eaa271e5d"
+const NEW: str = "763130c465b74c8b126d743669e3f98cad939440ef90c07cf4024d93e96b9d66ad111fca4793c1e36eaf6547b38ee2512f00bc"
+
+test "the key derivation matches Chrome's" {
+    assert std.enc.hex_str(gtray.imports.key_of("peanuts")) == "d9a09d499b4e1b7461f28e67972c6dbd"
+}
+
+test "cookie rows decrypt, in the old format and with a domain digest" {
+    let key = gtray.imports.key_of("peanuts")
+    let text = """
+        .google.com\tSID\t$OLD\t/\t13400000000000000\t1\t1\t0
+        mail.google.com\tGX\t$NEW\t/mail\t13390000000000000\t1\t0\t1
+        .google.com\tplain\t706C61696E\t\t0\t0\t0\t-1
+        broken row
+        .google.com\tbad\t7631300011\t/\t0\t0\t0\t2
+
+        """
+    provide { gtray.imports.CommonCrypto } {
+        let jar = gtray.imports.jar_of(text, key)
+        assert jar.cookies.len() == 3 && jar.earliest_expiry == .Some(1_745_526_400)
+        let a = jar.cookies[0].clone()
+        assert a.name == "SID" && a.value == "old-value" && a.domain == ".google.com" && a.path == "/"
+        assert a.secure && a.http_only && a.same_site is .None && a.expires == .Some(1_755_526_400)
+        let b = jar.cookies[1].clone()
+        assert b.value == "g.a000 señal" && b.path == "/mail" && !b.http_only && b.same_site is .Lax
+        let c = jar.cookies[2].clone()
+        assert c.value == "plain" && c.path == "/" && c.expires is .None && c.same_site is .Unspecified
+    }
+}
+
+test "the wrong key gives no cookies" {
+    provide { gtray.imports.CommonCrypto } {
+        let stored = std.enc.hex_decode_vec(OLD)?
+        assert gtray.imports.decrypt(stored, gtray.imports.key_of("other")) != .Some("old-value")
+        assert gtray.imports.decrypt(stored, b"short") is .None
+        assert gtray.imports.decrypt(b"", b"short") == .Some("")
+    }
+}

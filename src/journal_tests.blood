@@ -1,0 +1,37 @@
+namespace gtray.journal_tests
+
+layer Noon: std.sys.Clock {
+    fn now() -> u64 { 0 }
+    fn wall() -> std.time.Timestamp { std.time.Timestamp { ns: 1_767_355_445_678_000_000 } }
+    fn zone_offset(t: std.time.Timestamp) -> i64 { 0 }
+    fn sleep(d: std.time.Duration) {}
+}
+
+test "stamps look like JavaScript dates" {
+    assert gtray.journal.stamp(std.time.Timestamp { ns: 1_767_355_445_678_900_000 }) == "2026-01-02T12:04:05.678Z"
+    assert gtray.journal.stamp(std.time.Timestamp { ns: 1_767_355_445_004_000_000 }) == "2026-01-02T12:04:05.004Z"
+}
+
+test "an imported session is followed until it dies, and revives" {
+    provide { std.sys.MemFs, Noon } {
+        std.sys.Fs.make_dir_all("/d")?
+        assert gtray.journal.summary("/d") == "No imported sessions recorded yet."
+        gtray.journal.launched("/d", "nobody")
+        gtray.journal.imported("/d", "a", "ana@example.com", .Some(1_798_891_445))
+        gtray.journal.launched("/d", "a")
+        gtray.journal.launched("/d", "a")
+        assert gtray.journal.summary("/d") == "• ana@example.com — from fresh Chrome\n  imported 2026-01-02 (0d ago), 2 launches, alive\n  earliest cookie expiry: 2027-01-02"
+        gtray.journal.died("/d", "a")
+        assert gtray.journal.summary("/d").contains("died 2026-01-02")
+        gtray.journal.alive("/d", "a")
+        let text = gtray.journal.summary("/d")
+        assert text.contains("alive") && text.contains("last ok: 2026-01-02 12:04")
+        gtray.journal.removed("/d", "a")
+        assert gtray.journal.read("/d").accounts.len() == 0
+    }
+}
+
+test "the Electron app's log decodes" {
+    let log = std.json.decode<gtray.journal.Log>(r#"{"accounts":{"x":{"email":null,"profile":"Default","importedAt":"2026-01-01T00:00:00.000Z","earliestExpiry":null,"launches":3,"lastSeenOk":null,"diedAt":null}}}"#)?
+    assert log.accounts.get("x")?.launches == 3
+}

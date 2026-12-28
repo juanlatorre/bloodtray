@@ -1,0 +1,39 @@
+/// Update check: a plain GET of gtray.app/version.json (published by the release workflow on every
+/// tag). No identifiers, no cookies.
+namespace gtray.updates
+
+pub const VERSION_URL: str = "https://gtray.app/version.json"
+/// Stable address of the latest release's disk image.
+pub const DMG_URL: str = "https://github.com/MatiasSanchezCabrera/gtray/releases/latest/download/GTray-arm64.dmg"
+pub const RELEASE_URL: str = "https://github.com/MatiasSanchezCabrera/gtray/releases/latest"
+
+@derive(std.Json)
+priv struct Published { priv version: str }
+
+/// The version in the published file, or `.None` when the answer is not one.
+pub fn read(status: i64, body: str) -> Option<str> {
+    if status < 200 || status > 299 { return .None }
+    let p = std.json.decode<Published>(body) catch { std.json.Bad { .. } => return .None }
+    if parts(p.version) is .None { return .None }
+    .Some(p.version.clone())
+}
+
+priv fn parts(version: str) -> Option<Vec<u64>> {
+    let out: Vec<u64> = []
+    for piece in version.split(".") {
+        out.push(std.num.parse_u64(piece) catch { _ => return .None })
+    }
+    .Some(out)
+}
+
+/// Whether `latest` is a higher dotted version than `current`; anything unreadable is not.
+pub fn is_newer(latest: str, current: str) -> bool {
+    let .Some(a) = parts(latest) else { return false }
+    let .Some(b) = parts(current) else { return false }
+    for i in 0..std.num.max(a.len(), b.len()) {
+        let x = a.get_cloned(i) ?? 0
+        let y = b.get_cloned(i) ?? 0
+        if x != y { return x > y }
+    }
+    false
+}

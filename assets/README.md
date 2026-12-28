@@ -6,8 +6,8 @@ macOS-style rounded corners.
 - `icon-source.png` — source image (render with relief/shadows, white background).
 - `icon.png` — final 4096px icon: source cropped to rounded corners
   (transparent outside the rounding).
-- `icon-512.png` — Dock version for development (`app.dock.setIcon`).
-- `icon.icns` — for packaging with electron-builder (`build.mac.icon`).
+- `icon-512.png` — small version, copied to the website (`landing/icon.png`).
+- `icon.icns` — the app's icon (`src/bundle.blood` packs it).
 
 ## Regenerate
 

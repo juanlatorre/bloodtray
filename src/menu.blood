@@ -1,0 +1,353 @@
+/// The menu bar and the right-click menus.
+namespace gtray.shell
+
+/// What a menu item does. An item carries it as its tag, with the account it is for.
+@derive(Copy, Eq)
+pub enum Command {
+    Settings, CheckUpdates, ToggleUpdates
+    AddAccount, Print, ChromeSignIn, RemoveImported, ImportLog, Close
+    Find, ZoomIn, ZoomOut, ActualSize, Back, Forward, Reload, ForceReload, OpenInBrowser, DevTools
+    Select, Next, Previous
+    ReloadInbox, RemoveAccount
+    OpenLink, SaveImage
+}
+
+const COMMANDS: [Command; 26] = [
+    .Settings, .CheckUpdates, .ToggleUpdates
+    .AddAccount, .Print, .ChromeSignIn, .RemoveImported, .ImportLog, .Close
+    .Find, .ZoomIn, .ZoomOut, .ActualSize, .Back, .Forward, .Reload, .ForceReload, .OpenInBrowser, .DevTools
+    .Select, .Next, .Previous
+    .ReloadInbox, .RemoveAccount
+    .OpenLink, .SaveImage
+]
+
+/// More than there are commands: a tag is `serial * TAG_BASE + command`.
+const TAG_BASE: u64 = 64
+
+const SHIFT: u64 = 0x20000
+const CONTROL: u64 = 0x40000
+const OPTION: u64 = 0x80000
+const COMMAND: u64 = 0x100000
+
+pub fn Command.tag(c: Command, serial: u64) -> i64 {
+    let at: u64 = 0
+    for i in 0..COMMANDS.len() {
+        if COMMANDS[i] == c { at = i }
+    }
+    (serial * TAG_BASE + at).to_i64()
+}
+
+/// The command and account behind a tag.
+pub fn command_of(tag: i64) -> Option<(Command, u64)> {
+    if tag < 0 { return .None }
+    let n = tag.to_u64()
+    if n % TAG_BASE >= COMMANDS.len() { return .None }
+    .Some((COMMANDS[n % TAG_BASE], n / TAG_BASE))
+}
+
+priv fn new_menu(title: str) -> gtray.mac.Obj needs { gtray.mac.Mac } {
+    gtray.mac.Mac.autorelease(gtray.mac.Mac.init_menu(gtray.mac.Mac.alloc(gtray.mac.Mac.menu_cls()), gtray.mac.ns(title)))
+}
+
+priv fn new_item(menu: gtray.mac.Obj, title: str, action: Option<gtray.mac.Obj>, key: str, modifiers: u64) -> gtray.mac.Obj needs { gtray.mac.Mac } {
+    let item = gtray.mac.Mac.init_item(gtray.mac.Mac.alloc(gtray.mac.Mac.item_cls()), gtray.mac.ns(title), action, gtray.mac.ns(key))
+    if !key.is_empty() { gtray.mac.Mac.set_modifiers(item, modifiers) }
+    gtray.mac.Mac.add_item(menu, item)
+    gtray.mac.Mac.autorelease(item)
+}
+
+/// An item for one of our commands, `serial` being the account it is for.
+priv fn add(menu: gtray.mac.Obj, title: str, c: Command, key: str = "", modifiers: u64 = COMMAND, serial: u64 = 0) -> gtray.mac.Obj needs { gtray.mac.Mac } {
+    let item = new_item(menu, title, .Some(gtray.mac.Mac.sel(c"gtrayCommand:")), key, modifiers)
+    gtray.mac.Mac.set_target(item, .Some(look() { w => w.hub }))
+    gtray.mac.Mac.set_tag(item, c.tag(serial))
+    item
+}
+
+/// Grays out an item that does not apply: Cocoa does so with one that has no action.
+priv fn enable_if(item: gtray.mac.Obj, applies: bool) needs { gtray.mac.Mac } {
+    if !applies { gtray.mac.Mac.set_action(item, .None) }
+}
+
+/// An item Cocoa handles itself, through the focused view or window.
+priv fn add_standard(menu: gtray.mac.Obj, title: str, action: std.ffi.CStr, key: str = "", modifiers: u64 = COMMAND) needs { gtray.mac.Mac } {
+    let _ = new_item(menu, title, .Some(gtray.mac.Mac.sel(action)), key, modifiers)
+}
+
+priv fn add_line(menu: gtray.mac.Obj) needs { gtray.mac.Mac } { gtray.mac.Mac.add_item(menu, gtray.mac.Mac.separator(gtray.mac.Mac.item_cls())) }
+
+priv fn add_submenu(menu: gtray.mac.Obj, title: str) -> gtray.mac.Obj needs { gtray.mac.Mac } {
+    let sub = new_menu(title)
+    gtray.mac.Mac.set_submenu(new_item(menu, title, .None, "", 0), sub)
+    sub
+}
+
+/// What the menu bar depends on.
+priv fn World.menu_state(w: World) -> str {
+    let out = "${w.app.config.active_account_id.clone() ?? ""}|${w.app.config.update_check}"
+    for i in 0..w.app.slots.len() {
+        let a = w.app.config.accounts[i].clone()
+        out.push("|${a.label()}/${a.is_imported()}/${w.app.slots[i].serial}")
+    }
+    out
+}
+
+pub fn refresh_menu() needs { gtray.mac.Mac } {
+    let is_stale = edit() { w =>
+        let key = w.menu_state()
+        if key == w.menu_key { false } else {
+            w.menu_key = key
+            true
+        }
+    }
+    if is_stale { build_menu() }
+}
+
+priv fn build_menu() needs { gtray.mac.Mac } {
+    let (accounts, active, is_imported, is_automatic) = look() { w =>
+        let rows: Vec<(u64, str)> = []
+        for i in 0..w.app.slots.len() { rows.push((w.app.slots[i].serial, w.app.config.accounts[i].label())) }
+        let active: u64 = 0
+        let is_imported = false
+        if w.app.active() is .Some(i) {
+            active = w.app.slots[i].serial
+            is_imported = w.app.config.accounts[i].is_imported()
+        }
+        (rows, active, is_imported, w.app.config.update_check)
+    }
+    let app = gtray.mac.app()
+    let bar = new_menu("")
+
+    let m = add_submenu(bar, "GTray")
+    add_standard(m, "About GTray", c"orderFrontStandardAboutPanel:")
+    add_line(m)
+    let _ = add(m, "Settings…", .Settings, ",")
+    add_line(m)
+    let _ = add(m, "Check for Updates…", .CheckUpdates)
+    gtray.mac.Mac.set_state(add(m, "Check for Updates Automatically", .ToggleUpdates), if is_automatic { 1 } else { 0 })
+    add_line(m)
+    gtray.mac.Mac.set_services_menu(app, add_submenu(m, "Services"))
+    add_line(m)
+    add_standard(m, "Hide GTray", c"hide:", "h")
+    add_standard(m, "Hide Others", c"hideOtherApplications:", "h", COMMAND | OPTION)
+    add_standard(m, "Show All", c"unhideAllApplications:")
+    add_line(m)
+    add_standard(m, "Quit GTray", c"terminate:", "q")
+
+    let m = add_submenu(bar, "File")
+    let _ = add(m, "Add Account…", .AddAccount, "n")
+    add_line(m)
+    let _ = add(m, "Print…", .Print, "p")
+    add_line(m)
+    enable_if(add(m, "Sign in with Chrome…", .ChromeSignIn, "", 0, active), active != 0)
+    enable_if(add(m, "Remove Imported Session", .RemoveImported, "", 0, active), is_imported)
+    let _ = add(m, "Show Import Experiment Log", .ImportLog)
+    add_line(m)
+    let _ = add(m, "Close", .Close, "w")
+
+    let m = add_submenu(bar, "Edit")
+    add_standard(m, "Undo", c"undo:", "z")
+    add_standard(m, "Redo", c"redo:", "z", COMMAND | SHIFT)
+    add_line(m)
+    add_standard(m, "Cut", c"cut:", "x")
+    add_standard(m, "Copy", c"copy:", "c")
+    add_standard(m, "Paste", c"paste:", "v")
+    add_standard(m, "Paste and Match Style", c"pasteAsPlainText:", "v", COMMAND | OPTION | SHIFT)
+    add_standard(m, "Delete", c"delete:")
+    add_standard(m, "Select All", c"selectAll:", "a")
+    add_line(m)
+    let sub = add_submenu(m, "Substitutions")
+    add_standard(sub, "Show Substitutions", c"orderFrontSubstitutionsPanel:")
+    add_line(sub)
+    add_standard(sub, "Smart Quotes", c"toggleAutomaticQuoteSubstitution:")
+    add_standard(sub, "Smart Dashes", c"toggleAutomaticDashSubstitution:")
+    add_standard(sub, "Text Replacement", c"toggleAutomaticTextReplacement:")
+    let sub = add_submenu(m, "Speech")
+    add_standard(sub, "Start Speaking", c"startSpeaking:")
+    add_standard(sub, "Stop Speaking", c"stopSpeaking:")
+
+    let m = add_submenu(bar, "View")
+    let _ = add(m, "Find on Page…", .Find, "f")
+    add_line(m)
+    let _ = add(m, "Zoom In", .ZoomIn, "+")
+    let unshifted = add(m, "Zoom In", .ZoomIn, "=")
+    gtray.mac.Mac.set_hidden(unshifted, true)
+    gtray.mac.Mac.set_key_when_hidden(unshifted, true)
+    let _ = add(m, "Zoom Out", .ZoomOut, "-")
+    let _ = add(m, "Actual Size", .ActualSize, "0")
+    add_line(m)
+    let _ = add(m, "Back", .Back, "[")
+    let _ = add(m, "Forward", .Forward, "]")
+    add_line(m)
+    let _ = add(m, "Reload Account", .Reload, "r")
+    let _ = add(m, "Force Reload Account", .ForceReload, "r", COMMAND | SHIFT)
+    let _ = add(m, "Open Page in Browser", .OpenInBrowser)
+    let _ = add(m, "DevTools", .DevTools, "i", COMMAND | OPTION)
+    add_line(m)
+    add_standard(m, "Enter Full Screen", c"toggleFullScreen:", "f", COMMAND | CONTROL)
+
+    let m = add_submenu(bar, "Accounts")
+    for i in 0..std.num.min(accounts.len(), 9) {
+        let item = add(m, accounts[i].1, .Select, "${i + 1}", COMMAND, accounts[i].0)
+        gtray.mac.Mac.set_state(item, if accounts[i].0 == active { 1 } else { 0 })
+    }
+    if accounts.is_empty() { let _ = new_item(m, "No Accounts", .None, "", 0) }
+    add_line(m)
+    enable_if(add(m, "Next Account", .Next, "]", COMMAND | SHIFT), accounts.len() > 1)
+    enable_if(add(m, "Previous Account", .Previous, "[", COMMAND | SHIFT), accounts.len() > 1)
+
+    let m = add_submenu(bar, "Window")
+    add_standard(m, "Minimize", c"performMiniaturize:", "m")
+    add_standard(m, "Zoom", c"performZoom:")
+    add_line(m)
+    add_standard(m, "Bring All to Front", c"arrangeInFront:")
+    gtray.mac.Mac.set_windows_menu(app, m)
+
+    gtray.mac.Mac.set_main_menu(app, bar)
+}
+
+/// The right-click menu of an account in the sidebar.
+priv fn show_account_menu(serial: u64) needs { gtray.mac.Mac } {
+    hide_tip()
+    let is_imported = look() { w =>
+        match w.app.index(serial) {
+            .Some(i) => w.app.config.accounts[i].is_imported()
+            .None => false
+        }
+    }
+    let m = new_menu("")
+    let _ = add(m, "Reload", .ReloadInbox, "", 0, serial)
+    add_line(m)
+    let _ = add(m, "Sign in with Chrome…", .ChromeSignIn, "", 0, serial)
+    if is_imported { let _ = add(m, "Remove Imported Session", .RemoveImported, "", 0, serial) }
+    add_line(m)
+    let _ = add(m, "Remove Account…", .RemoveAccount, "", 0, serial)
+    let _ = gtray.mac.Mac.pop_up(m, .None, gtray.mac.Mac.mouse(gtray.mac.Mac.event_cls()), .None)
+}
+
+/// Fits WebKit's right-click menu to the app: links go to the browser, images to ~/Downloads, and
+/// what would need a window or a tab of its own goes away.
+pub fn on_context_menu(web: gtray.mac.Obj, menu: gtray.mac.Obj) needs { gtray.mac.Mac } {
+    let (has_link, has_image) = look() { w =>
+        match w.pointed {
+            .Some(p) => (p.web == web && !p.link.is_empty(), p.web == web && !p.image.is_empty())
+            .None => (false, false)
+        }
+    }
+    let items: Vec<gtray.mac.Obj> = []
+    for i in 0..gtray.mac.Mac.item_count(menu) { items.push(gtray.mac.Mac.item_at(menu, i)) }
+    for item in items {
+        match gtray.mac.text(gtray.mac.Mac.identifier(item)) {
+            "WKMenuItemIdentifierOpenLink" => { if has_link { take_over(item, "Open Link in Browser", .OpenLink) } else { gtray.mac.Mac.remove_item(menu, item) } }
+            "WKMenuItemIdentifierDownloadImage" => { if has_image { take_over(item, "Save Image", .SaveImage) } else { gtray.mac.Mac.remove_item(menu, item) } }
+            "WKMenuItemIdentifierOpenLinkInNewWindow" => gtray.mac.Mac.remove_item(menu, item)
+            "WKMenuItemIdentifierOpenImageInNewWindow" => gtray.mac.Mac.remove_item(menu, item)
+            "WKMenuItemIdentifierDownloadLinkedFile" => gtray.mac.Mac.remove_item(menu, item)
+            _ => {}
+        }
+    }
+}
+
+priv fn take_over(item: gtray.mac.Obj, title: str, c: Command) needs { gtray.mac.Mac } {
+    gtray.mac.Mac.set_title(item, gtray.mac.ns(title))
+    gtray.mac.Mac.set_target(item, .Some(look() { w => w.hub }))
+    gtray.mac.Mac.set_action(item, .Some(gtray.mac.Mac.sel(c"gtrayCommand:")))
+    gtray.mac.Mac.set_tag(item, c.tag(0))
+}
+
+pub fn on_command(c: Command, serial: u64) needs { gtray.mac.Live, std.Unsafe } {
+    match c {
+        .Settings => show_settings()
+        .CheckUpdates => check_updates(true)
+        .ToggleUpdates => {
+            edit() { w => w.app.config.update_check = !w.app.config.update_check }
+            save()
+            refresh_menu()
+        }
+        .AddAccount => {
+            show_window()
+            add_account()
+        }
+        .Print => { if target_view() is .Some(web) { print(web) } }
+        .ChromeSignIn => start_import(serial)
+        .RemoveImported => remove_imported(serial)
+        .ImportLog => tell_person(.Info, "Import experiment", gtray.journal.summary(look() { w => w.app.dir.clone() }))
+        .Close => close_front()
+        .Find => open_find()
+        .ZoomIn => zoom(.Some(1))
+        .ZoomOut => zoom(.Some(-1))
+        .ActualSize => zoom(.None)
+        .Back => { if target_view() is .Some(web) { let _ = gtray.mac.Mac.go_back(web) } }
+        .Forward => { if target_view() is .Some(web) { let _ = gtray.mac.Mac.go_forward(web) } }
+        .Reload => { if active_view() is .Some(web) { reload(web, false) } }
+        .ForceReload => { if active_view() is .Some(web) { reload(web, true) } }
+        .OpenInBrowser => { if target_view() is .Some(web) { gtray.mac.open_external(gtray.mac.address(gtray.mac.Mac.url_of(web))) } }
+        .DevTools => { if target_view() is .Some(web) { open_inspector(web) } }
+        .Select => {
+            show_window()
+            select_account(serial)
+        }
+        .Next => cycle_account(1)
+        .Previous => cycle_account(-1)
+        .ReloadInbox => { if inbox_view(serial) is .Some(web) { reload(web, false) } }
+        .RemoveAccount => confirm_remove(serial)
+        .OpenLink => { if look({ w => w.pointed is .Some(_) }) { gtray.mac.open_external(gtray.route.unwrap(pointed().link)) } }
+        .SaveImage => save_image()
+    }
+}
+
+/// What the last right click was on.
+priv fn pointed() -> Pointed needs { gtray.mac.Mac } {
+    look() { w =>
+        match w.pointed {
+            .Some(p) => p.clone()
+            .None => Pointed { web: w.rail, link: "", image: "" }
+        }
+    }
+}
+
+priv fn save_image() needs { gtray.mac.Live, std.Unsafe } {
+    let p = pointed()
+    let .Some(url) = gtray.mac.url(p.image) else { return }
+    let web = p.web
+    let block = gtray.mac.Mac.value_block() { item => on_download_start(web, item) }
+    defer objc.once_block_release(move block)
+    gtray.mac.Mac.start_download(web, gtray.mac.Mac.request(gtray.mac.Mac.request_cls(), url), block)
+}
+
+/// ⌘W: the find bar, then an app or document tab, then the window.
+priv fn close_front() needs { gtray.mac.Live, std.Unsafe } {
+    let (window, finder, is_finding) = look() { w => (w.window, w.finder, w.find_open) }
+    let .Some(key) = gtray.mac.Mac.key_window(gtray.mac.app()) else { return }
+    if key != window {
+        gtray.mac.Mac.perform_close(key, .None)
+        return
+    }
+    if is_finding && gtray.mac.Mac.focused(window) == .Some(finder) {
+        close_find()
+        return
+    }
+    let tab = look() { w =>
+        match w.app.active() {
+            .Some(i) => w.app.slots[i].strip.active.clone()
+            .None => gtray.tabs.INBOX
+        }
+    }
+    if tab != gtray.tabs.INBOX { close_tab(tab) } else { gtray.mac.Mac.perform_close(window, .None) }
+}
+
+pub fn print(web: gtray.mac.Obj) needs { gtray.mac.Mac } {
+    let .Some(window) = gtray.mac.Mac.window(web) else { return }
+    let info = gtray.mac.Mac.autorelease(gtray.mac.Mac.copy(gtray.mac.Mac.print_info(gtray.mac.Mac.print_info_cls())))
+    let op = gtray.mac.Mac.print_operation(web, info)
+    // Without a size WebKit prints blank pages
+    if gtray.mac.Mac.view_of(op) is .Some(v) { gtray.mac.Mac.set_frame(v, gtray.mac.Mac.bounds(web)) }
+    gtray.mac.Mac.run_print(op, window, .None, .None, 0)
+}
+
+/// Web Inspector has no public way in from a menu; it is also in the right-click menu.
+priv fn open_inspector(web: gtray.mac.Obj) needs { gtray.mac.Mac } {
+    if !gtray.mac.Mac.responds(web, gtray.mac.Mac.sel(c"_inspector")) { return }
+    let .Some(inspector) = gtray.mac.Mac.inspector(web) else { return }
+    if gtray.mac.Mac.responds(inspector, gtray.mac.Mac.sel(c"show")) { gtray.mac.Mac.show_inspector(inspector) }
+}

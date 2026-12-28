@@ -1,0 +1,11 @@
+Package {
+    name: "gtray"
+    version: "0.7.0"
+    entry: "gtray.main"
+    src: "src"
+    deps: [Dep { name: "objc", source: .Blood, allow_ffi: true }]
+    ffi: Ffi {
+        symbols: ["*", "@indirect"]
+        macos: Link { frameworks: ["AppKit", "WebKit", "UserNotifications"] }
+    }
+}

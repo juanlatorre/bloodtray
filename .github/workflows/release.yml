@@ -1,9 +1,5 @@
 # Release: pushing a v* tag builds and publishes a GitHub Release with the
-# macOS .dmg (signed and notarized if the Apple secrets exist) and an
-# experimental unsigned Windows NSIS installer, plus checksums.
-#
-# The macOS build is the primary one: if the Windows job fails, the release
-# is published anyway with the .dmg only.
+# macOS .dmg (signed and notarized if the Apple secrets exist), plus checksums.
 #
 # Secrets for signing/notarizing (Settings -> Secrets and variables -> Actions):
 #   CSC_LINK                     "Developer ID Application" certificate (.p12) in base64
@@ -22,76 +18,73 @@ permissions:
   contents: write
   actions: write # to dispatch the Pages deploy after committing version.json
 
+env:
+  BLOOD_VERSION: 0.0.26
+
 jobs:
   build-mac:
-    runs-on: macos-14 # arm64 runner: produces the .dmg for Apple Silicon
+    runs-on: macos-15 # arm64 runner: Blood builds for Apple Silicon only
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
+      - name: The tag matches the version in package.blood
+        run: |
+          grep -qF "version: \"${GITHUB_REF_NAME#v}\"" package.blood
 
-      - run: npm ci
+      - name: Install Blood
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version "$BLOOD_VERSION"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
 
-      - run: npm run typecheck
+      - run: blood check src
 
-      - run: npm run build
+      - run: blood test src/
 
-      - name: Package .dmg (signs and notarizes if secrets exist)
+      - name: Import the signing certificate (if the secret exists)
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: |
+          if [ -z "$CSC_LINK" ]; then
+            echo "No certificate: ad-hoc signature"
+            exit 0
+          fi
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          printf '%s' "$CSC_LINK" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$CSC_KEY_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+          rm "$RUNNER_TEMP/cert.p12"
+          IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | awk '/Developer ID Application/ {print $2; exit}')"
+          test -n "$IDENTITY"
+          echo "GTRAY_SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+
+      - name: Package .dmg
+        run: blood run gtray.bundle.main -- --dmg
+
+      - name: Notarize (if signed with a certificate)
+        if: ${{ env.GTRAY_SIGN_IDENTITY != '' }}
+        env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          if [ -n "$CSC_LINK" ]; then
-            echo "Signing and notarizing"
-            npx electron-builder --mac dmg --publish never -c.mac.notarize=true
-          else
-            echo "No certificates: unsigned build"
-            # Absent secrets arrive as empty-but-defined vars; electron-builder
-            # would treat CSC_LINK="" as a certificate path, so drop them.
-            unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
-            CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac dmg --publish never
-          fi
+          xcrun notarytool submit build/GTray-arm64.dmg --wait \
+            --apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID"
+          xcrun stapler staple build/GTray-arm64.dmg
 
       - uses: actions/upload-artifact@v4
         with:
           name: mac-dmg
-          path: release/*.dmg
-          if-no-files-found: error
-
-  build-windows:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - run: npm ci
-
-      - run: npm run build
-
-      - name: Package NSIS installer (unsigned; SmartScreen will warn)
-        run: npx electron-builder --win nsis --publish never
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-exe
-          path: release/GTray-x64.exe
+          path: build/GTray-arm64.dmg
           if-no-files-found: error
 
   publish:
-    needs: [build-mac, build-windows]
-    # Publish as long as the macOS build succeeded; the experimental Windows
-    # installer is best-effort and must never block a release
-    if: ${{ !cancelled() && needs.build-mac.result == 'success' }}
+    needs: build-mac
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -111,16 +104,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ls release/*.exe >/dev/null 2>&1; then
-            cat > notes.md <<'EOF'
-          > **Windows build (experimental):** `GTray-x64.exe` is unsigned, so SmartScreen will warn ("Windows protected your PC" → More info → Run anyway). No unread badge on Windows yet; closing the window quits the app. The macOS build is the primary, fully supported one.
-          EOF
-          else
-            echo "The Windows build failed for this tag; this release ships the macOS .dmg only." > notes.md
-          fi
           gh release create "$GITHUB_REF_NAME" release/* \
             --title "GTray $GITHUB_REF_NAME" \
-            --notes-file notes.md \
             --generate-notes
 
       # The in-app update check reads gtray.app/version.json; committing it to

@@ -1,0 +1,247 @@
+/// Starting, the main window, and quitting.
+namespace gtray.shell
+
+/// A message from ui/mail-watch.js, which runs beside every Google page.
+@derive(std.Json)
+pub struct Said { pub op: str, pub link: str = "", pub image: str = "" }
+
+pub fn on_said(web: gtray.mac.Obj, said: Said) needs { gtray.mac.Mac } {
+    match said.op {
+        "print" => print(web)
+        "context" => edit() { w => w.pointed = .Some(Pointed { web, link: said.link.clone(), image: said.image.clone() }) }
+        _ => {}
+    }
+}
+
+/// Where accounts and settings live. The profiles of the web views are WebKit's, under
+/// ~/Library/WebKit.
+pub fn data_dir() -> str needs { std.sys.Env } {
+    std.sys.Env.var("GTRAY_USER_DATA") ?? std.path.join(std.sys.Env.var("HOME") ?? "/", "Library/Application Support/GTray-Blood")
+}
+
+/// The pages: in the app bundle, or in the working folder for a bare binary.
+priv fn ui_dir() -> str needs { gtray.mac.Mac, std.sys.Env, std.sys.Fs } {
+    if std.sys.Env.var("GTRAY_UI") is .Some(dir) { return dir }
+    let resources = gtray.mac.text(gtray.mac.Mac.resource_path(gtray.mac.Mac.main_bundle(gtray.mac.Mac.bundle_cls())))
+    let bundled = std.path.join(resources, "ui")
+    if std.sys.Fs.exists(bundled) ?? false { return bundled }
+    std.sys.Fs.resolve("ui") ?? "ui"
+}
+
+/// Safari's version, so that Google sees the browser whose engine this is.
+priv fn user_agent_suffix() -> str needs { gtray.mac.Mac } {
+    let version = "26.0"
+    if gtray.mac.Mac.bundle_at(gtray.mac.Mac.bundle_cls(), gtray.mac.ns("/Applications/Safari.app")) is .Some(b) {
+        let found = gtray.mac.text(gtray.mac.Mac.info(b, gtray.mac.ns("CFBundleShortVersionString")))
+        if !found.is_empty() { version = found }
+    }
+    "Version/$version Safari/605.1.15"
+}
+
+pub fn is_main(window: Option<gtray.mac.Obj>) -> bool needs { gtray.mac.Mac } {
+    window == .Some(look() { w => w.window })
+}
+
+/// Reads the config. An id that WebKit can't name a profile by gets a new one.
+priv fn load_config(dir: str) -> gtray.config.Data needs { gtray.mac.Mac, std.sys.Fs } {
+    let config = gtray.config.load(dir)
+    let is_changed = false
+    for i in 0..config.accounts.len() {
+        let old = config.accounts[i].id.clone()
+        if is_uuid(old) { continue }
+        let id = new_id()
+        config.accounts[i].id = id.clone()
+        if config.active_account_id == .Some(old) { config.active_account_id = .Some(id) }
+        is_changed = true
+    }
+    if is_changed { let _ = try gtray.config.save(dir, config) }
+    config
+}
+
+/// Gives a window its size, title bar included, in the middle of the main display.
+pub fn place_centered(window: gtray.mac.Obj, width: f64, height: f64) needs { gtray.mac.Mac } {
+    let screens = gtray.mac.Mac.screens(gtray.mac.Mac.screen_cls())
+    if gtray.mac.Mac.count(screens) == 0 { return }
+    let s = gtray.mac.Mac.frame(gtray.mac.Mac.at(screens, 0)).size
+    let left = std.num.max(0.0, ((s.width - width) / 2.0).floor())
+    let bottom = ((s.height - height) / 2.0).floor()
+    gtray.mac.Mac.set_window_frame(window, objc.CgRect.new(left, bottom, width, height), false)
+}
+
+/// Puts the saved frame on screen: saved from the top left corner, as the config has always been,
+/// while Cocoa counts from the bottom.
+priv fn restore_frame(window: gtray.mac.Obj, s: gtray.config.WindowState) needs { gtray.mac.Mac } {
+    let width = std.num.max(900, s.width).to_f64()
+    let height = std.num.max(600, s.height).to_f64()
+    let screens = gtray.mac.Mac.screens(gtray.mac.Mac.screen_cls())
+    if s.x is .Some(x) && s.y is .Some(y) && gtray.mac.Mac.count(screens) > 0 {
+        let primary = gtray.mac.Mac.frame(gtray.mac.Mac.at(screens, 0)).size.height
+        let left = x.to_f64()
+        let bottom = primary - y.to_f64() - height
+        // Only where the title bar can be reached: a display may be gone
+        let grip = bottom + height - 20.0
+        for i in 0..gtray.mac.Mac.count(screens) {
+            let f = gtray.mac.Mac.frame(gtray.mac.Mac.at(screens, i))
+            let is_in_x = left + width - 80.0 > f.origin.x && left + 80.0 < f.origin.x + f.size.width
+            if is_in_x && grip > f.origin.y && grip < f.origin.y + f.size.height {
+                gtray.mac.Mac.set_window_frame(window, objc.CgRect.new(left, bottom, width, height), false)
+                return
+            }
+        }
+    }
+    place_centered(window, width, height)
+}
+
+priv fn remember_frame() needs { gtray.mac.Mac } {
+    let window = look() { w => w.window }
+    if gtray.mac.Mac.style_mask(window) & (1 << 14) != 0 { return } // full screen is not a size to keep
+    let f = gtray.mac.Mac.frame(window)
+    let screens = gtray.mac.Mac.screens(gtray.mac.Mac.screen_cls())
+    if gtray.mac.Mac.count(screens) == 0 { return }
+    let primary = gtray.mac.Mac.frame(gtray.mac.Mac.at(screens, 0)).size.height
+    let state = gtray.config.WindowState {
+        x: .Some(f.origin.x.round().to_i64())
+        y: .Some((primary - f.origin.y - f.size.height).round().to_i64())
+        width: f.size.width.round().to_i64()
+        height: f.size.height.round().to_i64()
+    }
+    edit() { w => w.app.config.window_state = state.clone() }
+}
+
+/// The three window buttons sit in the 52-point top row: their container grows to its height.
+pub fn place_window_buttons() needs { gtray.mac.Mac } {
+    let window = look() { w => w.window }
+    if gtray.mac.Mac.style_mask(window) & (1 << 14) != 0 { return }
+    let .Some(close) = gtray.mac.Mac.window_button(window, 0) else { return }
+    let .Some(bar) = gtray.mac.Mac.superview(close) else { return }
+    let .Some(container) = gtray.mac.Mac.superview(bar) else { return }
+    let height = gtray.mac.Mac.frame(close).size.height
+    let row = height + 2.0 * 18.0
+    let f = gtray.mac.Mac.frame(container)
+    gtray.mac.Mac.set_frame(container, objc.CgRect.new(f.origin.x, gtray.mac.Mac.frame(window).size.height - row, f.size.width, row))
+    let first = gtray.mac.Mac.frame(close).origin.x
+    let step = match gtray.mac.Mac.window_button(window, 1) {
+        .Some(b) => gtray.mac.Mac.frame(b).origin.x - first
+        .None => 20.0
+    }
+    for i in 0..3 {
+        if gtray.mac.Mac.window_button(window, i) is .Some(b) {
+            gtray.mac.Mac.set_origin(b, objc.CgPoint { x: 18.0 + step * i.to_f64(), y: (row - height) / 2.0 })
+        }
+    }
+}
+
+priv fn read_page_file(ui: str, name: str) -> str needs { std.sys.Fs, std.sys.Stdio } {
+    std.sys.Fs.read_text(std.path.join(ui, name)) catch {
+        _ => {
+            std.sys.Stdio.eprintln("gtray: $ui/$name is missing")
+            ""
+        }
+    }
+}
+
+/// Runs the app until it quits. Cocoa ends the process itself, so this only returns if the app
+/// could not start.
+pub fn run(dir: str) needs { gtray.mac.Live, Hub, std.Unsafe } {
+    let app = gtray.mac.app()
+    let _ = gtray.mac.Mac.set_policy(app, 0) // a regular app, also without a bundle
+    let .Some(hub) = new_hub() else { return }
+    let .Some(web_class) = new_web_class() else { return }
+    build_window(dir, hub, web_class)
+    gtray.mac.Mac.set_delegate(app, .Some(hub))
+    gtray.mac.Mac.run(app)
+}
+
+priv fn build_window(dir: str, hub: gtray.mac.Obj, web_class: gtray.mac.Obj) needs { gtray.mac.Live } {
+    let ui = ui_dir()
+    let config = load_config(dir)
+    // Titled, closable, miniaturizable, resizable, with the content under the title bar
+    let window = gtray.mac.Mac.init_window(gtray.mac.Mac.alloc(gtray.mac.Mac.window_cls()), objc.CgRect.new(0.0, 0.0, 1280.0, 860.0), 15 | 1 << 15, 2, false)
+    gtray.mac.Mac.set_released(window, false)
+    gtray.mac.Mac.set_tabbing(window, 2)
+    gtray.mac.Mac.set_title(window, gtray.mac.ns("GTray"))
+    gtray.mac.Mac.set_titlebar_transparent(window, true)
+    gtray.mac.Mac.set_title_visibility(window, 1)
+    gtray.mac.Mac.set_min_size(window, objc.CgSize { width: 900.0, height: 600.0 })
+    gtray.mac.Mac.set_collection(window, 1 << 7) // full screen
+    restore_frame(window, config.window_state)
+
+    let content = gtray.mac.Mac.content(window)
+    let rail = page_view(hub, ui, "index.html", gtray.mac.Mac.bounds(content), false)
+    gtray.mac.Mac.set_autoresize(rail, 2 | 16)
+    let tip = page_view(hub, ui, "tooltip.html", objc.CgRect.new(SIDEBAR, 0.0, 10.0, 10.0), true)
+    let finder = page_view(hub, ui, "findbar.html", find_frame(content), true)
+    gtray.mac.Mac.set_autoresize(finder, 1 | 8) // stays at the top right
+    for v in [rail, tip, finder] { gtray.mac.Mac.add_subview(content, v) }
+    gtray.mac.Mac.set_hidden(tip, true)
+    gtray.mac.Mac.set_hidden(finder, true)
+
+    install(World {
+        app: gtray.state.App.new(dir, config)
+        hub
+        web_class
+        window
+        rail
+        tip
+        finder
+        ui: ui.clone()
+        agent: user_agent_suffix()
+        page_script: read_page_file(ui, "mail-page.js")
+        watch_script: read_page_file(ui, "mail-watch.js")
+        find_script: read_page_file(ui, "find.js")
+    })
+    gtray.mac.Mac.set_delegate(window, .Some(hub))
+    gtray.mac.Mac.observe(window, hub, gtray.mac.ns("effectiveAppearance"), 1, 0)
+}
+
+priv fn on_launched() needs { gtray.mac.Live, std.Unsafe } {
+    let accounts = look() { w =>
+        let out: Vec<(u64, str, bool)> = []
+        for i in 0..w.app.slots.len() { out.push((w.app.slots[i].serial, w.app.config.accounts[i].id.clone(), w.app.config.accounts[i].is_imported())) }
+        out
+    }
+    let dir = look() { w => w.app.dir.clone() }
+    for a in accounts {
+        open_inbox(a.0)
+        if a.2 { gtray.journal.launched(dir, a.1) }
+    }
+    show_active_view()
+    refresh()
+    show_window()
+    place_window_buttons()
+    watch_notifications()
+    if look({ w => w.app.config.notifications }) { authorize_notifications() }
+    poll_due(true)
+    after(5.0, .Poll, true)
+    after(10.0, .CheckUpdates)
+    after(86_400.0, .CheckUpdates, true)
+    if std.os.args().contains("--smoke") { after(4.0, .SmokeDone) }
+}
+
+/// Closing the main window only hides it: the app goes on counting mail, and the Dock brings the
+/// window back.
+pub fn may_close(window: gtray.mac.Obj) -> bool needs { gtray.mac.Live } {
+    if !is_main(.Some(window)) { return true }
+    remember_frame()
+    save()
+    if gtray.mac.Mac.style_mask(window) & (1 << 14) != 0 {
+        // Hiding a full-screen window leaves its empty space behind: out of it first
+        edit() { w => w.hide_after_fullscreen = true }
+        gtray.mac.Mac.toggle_fullscreen(window, .None)
+    } else {
+        gtray.mac.Mac.order_out(window, .None)
+    }
+    false
+}
+
+pub fn on_left_fullscreen() needs { gtray.mac.Mac } {
+    place_window_buttons()
+    let (window, is_hiding) = edit() { w => (w.window, std.mem.replace(mut w.hide_after_fullscreen, false)) }
+    if is_hiding { gtray.mac.Mac.order_out(window, .None) }
+}
+
+priv fn on_quit() needs { gtray.mac.Live } {
+    remember_frame()
+    save()
+    abandon_import()
+}

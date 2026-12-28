@@ -1,0 +1,343 @@
+/// What Cocoa calls: one delegate object for the app, its windows, web views, downloads and
+/// notifications, and the web view class with our right-click menu. Each callback only unpacks its
+/// arguments; the rest is in the other files of this namespace.
+namespace gtray.shell
+
+/// Addresses of the callbacks below.
+pub extern service Hub {
+    @c_symbol("gtray_launched") fn launched() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
+    @c_symbol("gtray_reopen") fn reopen() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, bool) -> bool>
+    @c_symbol("gtray_yes") fn yes() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> bool>
+    @c_symbol("gtray_no") fn no() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> bool>
+    @c_symbol("gtray_quit") fn quit() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> u64>
+    @c_symbol("gtray_command") fn command() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
+    @c_symbol("gtray_should_close") fn should_close() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> bool>
+    @c_symbol("gtray_will_close") fn will_close() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
+    @c_symbol("gtray_became_key") fn became_key() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
+    @c_symbol("gtray_changed") fn changed() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
+    @c_symbol("gtray_left_fullscreen") fn left_fullscreen() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
+    @c_symbol("gtray_message") fn message() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
+    @c_symbol("gtray_value_changed") fn value_changed() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, Option<gtray.mac.Obj>, Option<gtray.mac.Obj>, Option<gtray.mac.Obj>, u64) -> ()>
+    @c_symbol("gtray_navigation") fn navigation() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
+    @c_symbol("gtray_response") fn response() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
+    @c_symbol("gtray_committed") fn committed() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, Option<gtray.mac.Obj>) -> ()>
+    @c_symbol("gtray_loaded") fn loaded() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, Option<gtray.mac.Obj>) -> ()>
+    @c_symbol("gtray_load_failed") fn load_failed() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, Option<gtray.mac.Obj>, gtray.mac.Obj) -> ()>
+    @c_symbol("gtray_process_gone") fn process_gone() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
+    @c_symbol("gtray_became_download") fn became_download() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
+    @c_symbol("gtray_open_window") fn open_window() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> Option<gtray.mac.Obj>>
+    @c_symbol("gtray_page_closed") fn page_closed() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
+    @c_symbol("gtray_js_alert") fn js_alert() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
+    @c_symbol("gtray_js_confirm") fn js_confirm() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
+    @c_symbol("gtray_js_prompt") fn js_prompt() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, Option<gtray.mac.Obj>, gtray.mac.Obj, gtray.mac.Obj) -> ()>
+    @c_symbol("gtray_open_panel") fn open_panel() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
+    @c_symbol("gtray_capture") fn capture() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, i64, gtray.mac.Obj) -> ()>
+    @c_symbol("gtray_download_name") fn download_name() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
+    @c_symbol("gtray_download_done") fn download_done() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
+    @c_symbol("gtray_download_failed") fn download_failed() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, Option<gtray.mac.Obj>) -> ()>
+    @c_symbol("gtray_present") fn present() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
+    @c_symbol("gtray_notification_click") fn notification_click() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
+    @c_symbol("gtray_will_open_menu") fn will_open_menu() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
+}
+
+priv fn method(cls: gtray.mac.Obj, selector: std.ffi.CStr, code: u64, types: std.ffi.CStr) needs { gtray.mac.Mac } {
+    let _ = gtray.mac.Mac.add_method(cls, gtray.mac.Mac.sel(selector), code, types)
+}
+
+/// Registers the delegate's class and answers the one instance, which lives as long as the app.
+pub fn new_hub() -> Option<gtray.mac.Obj> needs { gtray.mac.Mac, Hub } {
+    let .Some(cls) = gtray.mac.Mac.allocate_pair(gtray.mac.Mac.object_cls(), c"GTrayHub", 0) else { return .None }
+    for name in [c"NSApplicationDelegate", c"NSWindowDelegate", c"WKNavigationDelegate", c"WKUIDelegate", c"WKDownloadDelegate", c"WKScriptMessageHandler", c"UNUserNotificationCenterDelegate"] {
+        if gtray.mac.Mac.get_protocol(name) is .Some(p) { let _ = gtray.mac.Mac.add_protocol(cls, p) }
+    }
+    // Application
+    method(cls, c"applicationDidFinishLaunching:", std.ffi.CFn.raw(Hub.launched()), c"v@:@")
+    method(cls, c"applicationShouldHandleReopen:hasVisibleWindows:", std.ffi.CFn.raw(Hub.reopen()), c"B@:@B")
+    method(cls, c"applicationShouldTerminateAfterLastWindowClosed:", std.ffi.CFn.raw(Hub.no()), c"B@:@")
+    method(cls, c"applicationSupportsSecureRestorableState:", std.ffi.CFn.raw(Hub.yes()), c"B@:@")
+    method(cls, c"applicationShouldTerminate:", std.ffi.CFn.raw(Hub.quit()), c"Q@:@")
+    method(cls, c"gtrayCommand:", std.ffi.CFn.raw(Hub.command()), c"v@:@")
+    // Windows
+    method(cls, c"windowShouldClose:", std.ffi.CFn.raw(Hub.should_close()), c"B@:@")
+    method(cls, c"windowWillClose:", std.ffi.CFn.raw(Hub.will_close()), c"v@:@")
+    method(cls, c"windowDidBecomeKey:", std.ffi.CFn.raw(Hub.became_key()), c"v@:@")
+    method(cls, c"windowDidResignKey:", std.ffi.CFn.raw(Hub.changed()), c"v@:@")
+    method(cls, c"windowDidMove:", std.ffi.CFn.raw(Hub.changed()), c"v@:@")
+    method(cls, c"windowDidResize:", std.ffi.CFn.raw(Hub.changed()), c"v@:@")
+    method(cls, c"windowDidExitFullScreen:", std.ffi.CFn.raw(Hub.left_fullscreen()), c"v@:@")
+    // Pages
+    method(cls, c"userContentController:didReceiveScriptMessage:", std.ffi.CFn.raw(Hub.message()), c"v@:@@")
+    method(cls, c"observeValueForKeyPath:ofObject:change:context:", std.ffi.CFn.raw(Hub.value_changed()), c"v@:@@@^v")
+    method(cls, c"webView:decidePolicyForNavigationAction:decisionHandler:", std.ffi.CFn.raw(Hub.navigation()), c"v@:@@@?")
+    method(cls, c"webView:decidePolicyForNavigationResponse:decisionHandler:", std.ffi.CFn.raw(Hub.response()), c"v@:@@@?")
+    method(cls, c"webView:didCommitNavigation:", std.ffi.CFn.raw(Hub.committed()), c"v@:@@")
+    method(cls, c"webView:didFinishNavigation:", std.ffi.CFn.raw(Hub.loaded()), c"v@:@@")
+    method(cls, c"webView:didFailNavigation:withError:", std.ffi.CFn.raw(Hub.load_failed()), c"v@:@@@")
+    method(cls, c"webView:didFailProvisionalNavigation:withError:", std.ffi.CFn.raw(Hub.load_failed()), c"v@:@@@")
+    method(cls, c"webViewWebContentProcessDidTerminate:", std.ffi.CFn.raw(Hub.process_gone()), c"v@:@")
+    method(cls, c"webView:navigationAction:didBecomeDownload:", std.ffi.CFn.raw(Hub.became_download()), c"v@:@@@")
+    method(cls, c"webView:navigationResponse:didBecomeDownload:", std.ffi.CFn.raw(Hub.became_download()), c"v@:@@@")
+    method(cls, c"webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:", std.ffi.CFn.raw(Hub.open_window()), c"@@:@@@@")
+    method(cls, c"webViewDidClose:", std.ffi.CFn.raw(Hub.page_closed()), c"v@:@")
+    method(cls, c"webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:", std.ffi.CFn.raw(Hub.js_alert()), c"v@:@@@@?")
+    method(cls, c"webView:runJavaScriptConfirmPanelWithMessage:initiatedByFrame:completionHandler:", std.ffi.CFn.raw(Hub.js_confirm()), c"v@:@@@@?")
+    method(cls, c"webView:runJavaScriptTextInputPanelWithPrompt:defaultText:initiatedByFrame:completionHandler:", std.ffi.CFn.raw(Hub.js_prompt()), c"v@:@@@@@?")
+    method(cls, c"webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:", std.ffi.CFn.raw(Hub.open_panel()), c"v@:@@@@?")
+    method(cls, c"webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:", std.ffi.CFn.raw(Hub.capture()), c"v@:@@@q@?")
+    // Downloads
+    method(cls, c"download:decideDestinationUsingResponse:suggestedFilename:completionHandler:", std.ffi.CFn.raw(Hub.download_name()), c"v@:@@@@?")
+    method(cls, c"downloadDidFinish:", std.ffi.CFn.raw(Hub.download_done()), c"v@:@")
+    method(cls, c"download:didFailWithError:resumeData:", std.ffi.CFn.raw(Hub.download_failed()), c"v@:@@@")
+    // Notifications
+    method(cls, c"userNotificationCenter:willPresentNotification:withCompletionHandler:", std.ffi.CFn.raw(Hub.present()), c"v@:@@@?")
+    method(cls, c"userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:", std.ffi.CFn.raw(Hub.notification_click()), c"v@:@@@?")
+    gtray.mac.Mac.register_pair(cls)
+    .Some(gtray.mac.Mac.new(cls))
+}
+
+/// `WKWebView` with our right-click menu.
+pub fn new_web_class() -> Option<gtray.mac.Obj> needs { gtray.mac.Mac, Hub } {
+    let .Some(cls) = gtray.mac.Mac.allocate_pair(gtray.mac.Mac.web_cls(), c"GTrayWebView", 0) else { return .None }
+    method(cls, c"willOpenMenu:withEvent:", std.ffi.CFn.raw(Hub.will_open_menu()), c"v@:@@")
+    gtray.mac.Mac.register_pair(cls)
+    .Some(cls)
+}
+
+// ---- application ----
+
+@c_fn("gtray_launched")
+pub fn cb_launched(this: gtray.mac.Obj, cmd: gtray.mac.Obj, note: gtray.mac.Obj) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } { on_launched() } }
+}
+
+/// A click on the Dock icon.
+@c_fn("gtray_reopen")
+pub fn cb_reopen(this: gtray.mac.Obj, cmd: gtray.mac.Obj, app: gtray.mac.Obj, has_windows: bool) -> bool {
+    provide { std.Unsafe } { provide { gtray.mac.Live } { show_window() } }
+    false
+}
+
+@c_fn("gtray_yes")
+pub fn cb_yes(this: gtray.mac.Obj, cmd: gtray.mac.Obj, app: gtray.mac.Obj) -> bool { true }
+
+@c_fn("gtray_no")
+pub fn cb_no(this: gtray.mac.Obj, cmd: gtray.mac.Obj, app: gtray.mac.Obj) -> bool { false }
+
+@c_fn("gtray_quit")
+pub fn cb_quit(this: gtray.mac.Obj, cmd: gtray.mac.Obj, app: gtray.mac.Obj) -> u64 {
+    provide { std.Unsafe } { provide { gtray.mac.Live } { on_quit() } }
+    1 // terminate now
+}
+
+@c_fn("gtray_command")
+pub fn cb_command(this: gtray.mac.Obj, cmd: gtray.mac.Obj, item: gtray.mac.Obj) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } {
+        if command_of(gtray.mac.Mac.tag(item)) is .Some(c) { on_command(c.0, c.1) }
+    } }
+}
+
+// ---- windows ----
+
+@c_fn("gtray_should_close")
+pub fn cb_should_close(this: gtray.mac.Obj, cmd: gtray.mac.Obj, window: gtray.mac.Obj) -> bool {
+    provide { std.Unsafe } { provide { gtray.mac.Live } { may_close(window) } }
+}
+
+@c_fn("gtray_will_close")
+pub fn cb_will_close(this: gtray.mac.Obj, cmd: gtray.mac.Obj, note: gtray.mac.Obj) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } {
+        let .Some(window) = gtray.mac.Mac.object_of(note) else { return }
+        if !on_settings_closing(window) { on_window_closing(window) }
+    } }
+}
+
+@c_fn("gtray_became_key")
+pub fn cb_became_key(this: gtray.mac.Obj, cmd: gtray.mac.Obj, note: gtray.mac.Obj) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } {
+        if is_main(gtray.mac.Mac.object_of(note)) { poll_due(true) }
+    } }
+}
+
+/// Moved, resized, or lost the keyboard.
+@c_fn("gtray_changed")
+pub fn cb_changed(this: gtray.mac.Obj, cmd: gtray.mac.Obj, note: gtray.mac.Obj) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } {
+        if is_main(gtray.mac.Mac.object_of(note)) {
+            hide_tip()
+            place_window_buttons()
+        }
+    } }
+}
+
+@c_fn("gtray_left_fullscreen")
+pub fn cb_left_fullscreen(this: gtray.mac.Obj, cmd: gtray.mac.Obj, note: gtray.mac.Obj) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } {
+        if is_main(gtray.mac.Mac.object_of(note)) { on_left_fullscreen() }
+    } }
+}
+
+// ---- pages ----
+
+@c_fn("gtray_message")
+pub fn cb_message(this: gtray.mac.Obj, cmd: gtray.mac.Obj, controller: gtray.mac.Obj, message: gtray.mac.Obj) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } {
+        let .Some(web) = gtray.mac.Mac.web_of(message) else { return }
+        let .Some(body) = gtray.mac.js_text(.Some(gtray.mac.Mac.body(message))) else { return }
+        if gtray.mac.text(.Some(gtray.mac.Mac.name(message))) == "gtray" {
+            let ask = std.json.decode<Ask>(body) catch { std.json.Bad { .. } => return }
+            on_ask(web, ask)
+        } else {
+            let said = std.json.decode<Said>(body) catch { std.json.Bad { .. } => return }
+            on_said(web, said)
+        }
+    } }
+}
+
+@c_fn("gtray_value_changed")
+pub fn cb_value_changed(this: gtray.mac.Obj, cmd: gtray.mac.Obj, path: Option<gtray.mac.Obj>, web: Option<gtray.mac.Obj>, change: Option<gtray.mac.Obj>, context: u64) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } {
+        if is_main(web) {
+            // Light or dark: Cocoa lays the title bar out again, now or right after this
+            place_window_buttons()
+            after(0.0, .PlaceButtons)
+        } else if web is .Some(w) { on_title(w) }
+    } }
+}
+
+@c_fn("gtray_navigation")
+pub fn cb_navigation(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj, action: gtray.mac.Obj, block: gtray.mac.Obj) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } {
+        let reply = gtray.mac.keep_block(block)
+        reply.send(.Int(decide_navigation(web, action)))
+    } }
+}
+
+@c_fn("gtray_response")
+pub fn cb_response(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj, response: gtray.mac.Obj, block: gtray.mac.Obj) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } {
+        let reply = gtray.mac.keep_block(block)
+        reply.send(.Int(decide_response(response)))
+    } }
+}
+
+@c_fn("gtray_committed")
+pub fn cb_committed(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj, navigation: Option<gtray.mac.Obj>) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } { on_committed(web) } }
+}
+
+@c_fn("gtray_loaded")
+pub fn cb_loaded(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj, navigation: Option<gtray.mac.Obj>) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } { on_loaded(web) } }
+}
+
+@c_fn("gtray_load_failed")
+pub fn cb_load_failed(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj, navigation: Option<gtray.mac.Obj>, error: gtray.mac.Obj) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } { on_load_failed(web) } }
+}
+
+@c_fn("gtray_process_gone")
+pub fn cb_process_gone(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } { on_process_gone(web) } }
+}
+
+@c_fn("gtray_became_download")
+pub fn cb_became_download(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj, source: gtray.mac.Obj, item: gtray.mac.Obj) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } { on_download_start(web, item) } }
+}
+
+@c_fn("gtray_open_window")
+pub fn cb_open_window(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj, conf: gtray.mac.Obj, action: gtray.mac.Obj, features: gtray.mac.Obj) -> Option<gtray.mac.Obj> {
+    provide { std.Unsafe } { provide { gtray.mac.Live } { on_open_window(web, conf, action) } }
+}
+
+/// `window.close()`.
+@c_fn("gtray_page_closed")
+pub fn cb_page_closed(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } {
+        if gtray.mac.Mac.window(web) is .Some(window) { after(0.0, .CloseWindow(window)) }
+    } }
+}
+
+@c_fn("gtray_js_alert")
+pub fn cb_js_alert(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj, message: gtray.mac.Obj, frame: gtray.mac.Obj, block: gtray.mac.Obj) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } { on_js_dialog(web, .Alert, gtray.mac.text(.Some(message)), "", block) } }
+}
+
+@c_fn("gtray_js_confirm")
+pub fn cb_js_confirm(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj, message: gtray.mac.Obj, frame: gtray.mac.Obj, block: gtray.mac.Obj) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } { on_js_dialog(web, .Confirm, gtray.mac.text(.Some(message)), "", block) } }
+}
+
+@c_fn("gtray_js_prompt")
+pub fn cb_js_prompt(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj, message: gtray.mac.Obj, preset: Option<gtray.mac.Obj>, frame: gtray.mac.Obj, block: gtray.mac.Obj) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } { on_js_dialog(web, .Prompt, gtray.mac.text(.Some(message)), gtray.mac.text(preset), block) } }
+}
+
+@c_fn("gtray_open_panel")
+pub fn cb_open_panel(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj, parameters: gtray.mac.Obj, frame: gtray.mac.Obj, block: gtray.mac.Obj) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } { on_open_panel(web, parameters, block) } }
+}
+
+/// Camera and microphone for Google pages (Meet). macOS still asks for the app, once.
+@c_fn("gtray_capture")
+pub fn cb_capture(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj, origin: gtray.mac.Obj, frame: gtray.mac.Obj, kind: i64, block: gtray.mac.Obj) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } {
+        let reply = gtray.mac.keep_block(block)
+        let host = gtray.mac.text(gtray.mac.Mac.host(origin))
+        reply.send(.Int(if gtray.route.is_google("https://$host/") { 1 } else { 2 })) // grant, deny
+    } }
+}
+
+// ---- downloads ----
+
+@c_fn("gtray_download_name")
+pub fn cb_download_name(this: gtray.mac.Obj, cmd: gtray.mac.Obj, item: gtray.mac.Obj, response: gtray.mac.Obj, suggested: gtray.mac.Obj, block: gtray.mac.Obj) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } {
+        let reply = gtray.mac.keep_block(block)
+        let url: Option<gtray.mac.Obj> = match on_download_name(item, gtray.mac.text(.Some(suggested))) {
+            .Some(path) => .Some(gtray.mac.Mac.file_url(gtray.mac.Mac.url_cls(), gtray.mac.ns(path)))
+            .None => .None
+        }
+        reply.send(.Object(url))
+    } }
+}
+
+@c_fn("gtray_download_done")
+pub fn cb_download_done(this: gtray.mac.Obj, cmd: gtray.mac.Obj, item: gtray.mac.Obj) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } { on_download_end(item, true) } }
+}
+
+@c_fn("gtray_download_failed")
+pub fn cb_download_failed(this: gtray.mac.Obj, cmd: gtray.mac.Obj, item: gtray.mac.Obj, error: gtray.mac.Obj, resume_data: Option<gtray.mac.Obj>) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } { on_download_end(item, false) } }
+}
+
+// ---- notifications ----
+
+/// Shows notifications also while the app is in front.
+@c_fn("gtray_present")
+pub fn cb_present(this: gtray.mac.Obj, cmd: gtray.mac.Obj, center: gtray.mac.Obj, note: gtray.mac.Obj, block: gtray.mac.Obj) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } {
+        let reply = gtray.mac.keep_block(block)
+        reply.send(.Bits(2 | 8 | 16)) // sound, list, banner
+    } }
+}
+
+@c_fn("gtray_notification_click")
+pub fn cb_notification_click(this: gtray.mac.Obj, cmd: gtray.mac.Obj, center: gtray.mac.Obj, response: gtray.mac.Obj, block: gtray.mac.Obj) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } {
+        let reply = gtray.mac.keep_block(block)
+        let content = gtray.mac.Mac.un_content(gtray.mac.Mac.request_of(gtray.mac.Mac.un_notification(response)))
+        on_notification_click(gtray.mac.Mac.user_info(content))
+        reply.send(.Done)
+    } }
+}
+
+@c_fn("gtray_will_open_menu")
+pub fn cb_will_open_menu(this: gtray.mac.Obj, cmd: gtray.mac.Obj, menu: gtray.mac.Obj, event: gtray.mac.Obj) {
+    provide { std.Unsafe } { provide { gtray.mac.Live } {
+        let cls = look() { w => w.web_class }
+        gtray.mac.Mac.super_will_open(this, cls, menu, event)
+        on_context_menu(this, menu)
+    } }
+}

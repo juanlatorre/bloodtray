@@ -1,0 +1,110 @@
+/// Packages the app: `blood run gtray.bundle.main` builds and signs `build/GTray.app`, and with
+/// `-- --dmg` also the disk image for a release.
+///
+/// Signed for this Mac only unless `GTRAY_SIGN_IDENTITY` names a certificate.
+namespace gtray.bundle
+
+const APP: str = "build/GTray.app"
+const DMG: str = "build/GTray-arm64.dmg"
+
+/// What the build could not do.
+@derive(Eq, Show)
+priv struct Broken { what: str }
+
+priv fn sh(program: str, args: Vec<str>) needs { std.sys.Process } fails { Broken } {
+    let cmd = std.sys.command(program)
+    cmd.args = args.clone()
+    cmd.stdout = .Inherit
+    cmd.stderr = .Inherit
+    let _ = std.sys.Process.run(cmd) catch { _ => fail Broken { what: "$program ${std.text.join(args, " ")}" } }
+}
+
+/// Copies a folder of plain files.
+priv fn copy_files(source: str, target: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(target)?
+    for f in std.sys.Fs.list(source)? { std.sys.Fs.copy_file(std.path.join(source, f.name), std.path.join(target, f.name))? }
+}
+
+/// The app's Info.plist. The usage texts are what macOS shows when it asks for permission.
+pub fn info_plist() -> str {
+    let keys = [
+        ("CFBundleIdentifier", gtray.BUNDLE_ID)
+        ("CFBundleName", "GTray")
+        ("CFBundleDisplayName", "GTray")
+        ("CFBundleExecutable", "GTray")
+        ("CFBundleIconFile", "icon")
+        ("CFBundlePackageType", "APPL")
+        ("CFBundleInfoDictionaryVersion", "6.0")
+        ("CFBundleDevelopmentRegion", "en")
+        ("CFBundleShortVersionString", gtray.shell.VERSION)
+        ("CFBundleVersion", gtray.shell.VERSION)
+        ("LSMinimumSystemVersion", "15.0")
+        ("LSApplicationCategoryType", "public.app-category.productivity")
+        ("NSPrincipalClass", "NSApplication")
+        ("NSBluetoothAlwaysUsageDescription", "GTray uses Bluetooth for security keys when signing in to Google.")
+        ("NSCameraUsageDescription", "GTray needs camera access for Google Meet video calls.")
+        ("NSMicrophoneUsageDescription", "GTray needs microphone access for Google Meet calls.")
+        ("NSDownloadsFolderUsageDescription", "GTray saves the attachments you download to your Downloads folder.")
+    ]
+    let out = "$PLIST_HEAD<dict>\n"
+    for kv in keys { out.push("  <key>${kv.0}</key><string>${kv.1}</string>\n") }
+    out.push("  <key>NSHighResolutionCapable</key><true/>\n")
+    out.push("  <key>NSSupportsAutomaticGraphicsSwitching</key><true/>\n")
+    // Pages load as they would in a browser, plain http included
+    out.push("  <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>\n")
+    out.push("</dict>\n</plist>\n")
+    out
+}
+
+const PLIST_HEAD: str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+"#
+
+/// What the hardened runtime has to let through for Meet.
+const ENTITLEMENTS: str = "<dict>\n  <key>com.apple.security.device.audio-input</key><true/>\n  <key>com.apple.security.device.camera</key><true/>\n</dict>\n</plist>\n"
+
+priv fn build(with_dmg: bool) needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Broken, std.sys.IoError } {
+    let contents = "$APP/Contents"
+    if std.sys.Fs.exists(APP)? { std.sys.Fs.remove_tree(APP)? }
+    std.sys.Fs.make_dir_all("$contents/MacOS")?
+    std.sys.Fs.make_dir_all("$contents/Resources")?
+    sh("blood", ["build", "--release", "gtray.main", "-o", "$contents/MacOS/GTray"])?
+    copy_files("ui", "$contents/Resources/ui")?
+    std.sys.Fs.copy_file("assets/icon.icns", "$contents/Resources/icon.icns")?
+    std.sys.Fs.write("$contents/Info.plist", std.bytes.of_str(info_plist()))?
+    std.sys.Fs.write("build/entitlements.plist", std.bytes.of_str("$PLIST_HEAD$ENTITLEMENTS"))?
+    // New files are private to whoever builds; an app in /Applications is for every user
+    sh("/bin/chmod", ["-R", "a+rX", APP])?
+    let identity = std.sys.Env.var("GTRAY_SIGN_IDENTITY") ?? ""
+    let sign: Vec<str> = ["--force", "--options", "runtime", "--entitlements", "build/entitlements.plist"]
+    if !identity.is_empty() { sign.push("--timestamp") }
+    for a in ["--sign", if identity.is_empty() { "-" } else { identity.clone() }, APP] { sign.push(a.clone()) }
+    sh("/usr/bin/codesign", sign)?
+    sh("/usr/bin/codesign", ["--verify", "--strict", APP])?
+    if !with_dmg { return }
+    // The image shows the app beside a shortcut to where it goes
+    let stage = "build/dmg"
+    if std.sys.Fs.exists(stage)? { std.sys.Fs.remove_tree(stage)? }
+    std.sys.Fs.make_dir_all(stage)?
+    sh("/usr/bin/ditto", [APP, "$stage/GTray.app"])?
+    std.sys.Fs.symlink("/Applications", "$stage/Applications")?
+    sh("/usr/bin/hdiutil", ["create", "-quiet", "-ov", "-volname", "GTray", "-srcfolder", stage, "-format", "UDZO", DMG])?
+    if !identity.is_empty() { sh("/usr/bin/codesign", ["--force", "--timestamp", "--sign", identity, DMG])? }
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } {
+    let with_dmg = std.os.args().contains("--dmg")
+    let problem = try {
+        build(with_dmg)?
+        ""
+    } catch {
+        Broken { what } => "failed: $what"
+        std.sys.IoError { path, .. } => "could not write or read $path"
+    }
+    if !problem.is_empty() {
+        std.sys.Stdio.eprintln("gtray bundle: $problem")
+        std.sys.Process.exit(1)
+    }
+    std.sys.Stdio.eprintln("built ${if with_dmg { "$APP and $DMG" } else { APP }}")
+}

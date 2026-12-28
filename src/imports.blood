@@ -1,0 +1,184 @@
+/// EXPERIMENT: brings a live Google session from a real Chrome profile into an account, for when
+/// Google blocks the embedded sign-in. Reads the profile's cookie store with the `sqlite3` tool and
+/// decrypts it with the key macOS keeps in the login Keychain. Cookie values are never logged.
+namespace gtray.imports
+
+pub const CHROME: str = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+
+@derive(Copy, Eq, Show)
+pub enum SameSite { Unspecified, None, Lax, Strict }
+
+@derive(Eq)
+pub struct Cookie {
+    pub name: str
+    pub value: str
+    pub domain: str
+    pub path: str
+    pub secure: bool
+    pub http_only: bool
+    pub same_site: SameSite
+    /// Unix seconds; `.None` for a session cookie.
+    pub expires: Option<i64>
+}
+
+pub struct Jar {
+    pub cookies: Vec<Cookie> = []
+    /// Unix seconds of the soonest-expiring cookie.
+    pub earliest_expiry: Option<i64> = .None
+}
+
+/// Why a profile's session could not be read, in words for the person importing it.
+@derive(Eq, Show)
+pub struct Unreadable { pub why: str }
+
+/// A row of Chrome's `cookies` table.
+priv struct Row {
+    host: str
+    name: str
+    encrypted: Vec<u8>
+    path: str
+    expires: str
+    secure: bool
+    http_only: bool
+    same_site: str
+}
+
+pub extern service CommonCrypto {
+    /// `CCCrypt`: one-shot symmetric encryption; answers 0 on success.
+    priv fn crypt(op: u32, alg: u32, options: u32, key: [u8], @ptr iv: [u8], input: [u8], mut out: [u8], mut moved: u64) -> i32 = "CCCrypt"
+}
+
+/// AES-128-CBC with PKCS#7 padding; `.None` when the key or the padding is wrong.
+pub fn aes_cbc_decrypt(key: [u8], iv: [u8], input: [u8]) -> Option<Vec<u8>> needs { CommonCrypto } {
+    if key.len() != 16 || iv.len() != 16 || input.is_empty() || input.len() % 16 != 0 { return .None }
+    let out: Vec<u8> = Vec.filled(input.len(), 0)
+    let moved: u64 = 0
+    // kCCDecrypt, kCCAlgorithmAES, kCCOptionPKCS7Padding
+    let status = CommonCrypto.crypt(1, 0, 1, key, iv, input, mut out, mut moved)
+    if status != 0 || moved > out.len() { return .None }
+    .Some(out.slice(0, moved))
+}
+
+priv fn is_printable(bytes: [u8]) -> bool {
+    for b in bytes {
+        if b < 0x20 || b >= 0x7f { return false }
+    }
+    true
+}
+
+/// The text of a stored cookie value, or `.None` when it does not decrypt.
+pub fn decrypt(stored: [u8], key: [u8]) -> Option<str> needs { CommonCrypto } {
+    if stored.len() < 3 || (stored[0..3] != b"v10" && stored[0..3] != b"v11") {
+        return .Some(std.text.from_utf8_lossy(stored)) // stored unencrypted (rare)
+    }
+    let iv: Vec<u8> = Vec.filled(16, 0x20)
+    let .Some(plain) = aes_cbc_decrypt(key, iv, stored[3..]) else { return .None }
+    // Newer Chrome puts a SHA-256 of the domain before the value. A real value is printable; a
+    // digest is not.
+    if plain.len() >= 32 && !is_printable(plain.view_of()[0..32]) {
+        return .Some(std.text.from_utf8_lossy(plain.view_of()[32..]))
+    }
+    .Some(std.text.from_utf8_lossy(plain))
+}
+
+/// Reads the rows `sqlite3 -tabs` prints for `QUERY`; a malformed row is skipped.
+priv fn rows(text: str) -> Vec<Row> {
+    let out: Vec<Row> = []
+    for line in text.split("\n") {
+        let f = line.split("\t")
+        if f.len() != 8 { continue }
+        let encrypted = std.enc.hex_decode_vec(f[2]) catch { std.Malformed { .. } => continue }
+        out.push(Row {
+            host: f[0].clone()
+            name: f[1].clone()
+            encrypted
+            path: if f[3].is_empty() { "/" } else { f[3].clone() }
+            expires: f[4].clone()
+            secure: f[5] == "1"
+            http_only: f[6] == "1"
+            same_site: f[7].clone()
+        })
+    }
+    out
+}
+
+pub const QUERY: str = "SELECT host_key, name, hex(encrypted_value), path, expires_utc, is_secure, is_httponly, samesite FROM cookies WHERE host_key LIKE '%google.com'"
+
+/// Chrome's `expires_utc` counts microseconds from 1601; 0 is a session cookie.
+priv fn unix_seconds(expires: str) -> Option<i64> {
+    let us = std.num.parse_i64(expires) ?? 0
+    if us <= 0 { .None } else { .Some(us / 1_000_000 - 11_644_473_600) }
+}
+
+/// Decrypts what `sqlite3` printed. A cookie that does not decrypt is left out.
+pub fn jar_of(text: str, key: [u8]) -> Jar needs { CommonCrypto } {
+    let jar = Jar {}
+    for r in rows(text) {
+        let .Some(value) = decrypt(r.encrypted, key) else { continue }
+        let expires = unix_seconds(r.expires)
+        if expires is .Some(at) && at < (jar.earliest_expiry ?? std.i64.MAX) { jar.earliest_expiry = .Some(at) }
+        jar.cookies.push(Cookie {
+            name: r.name.clone()
+            value
+            domain: r.host.clone()
+            path: r.path.clone()
+            secure: r.secure
+            http_only: r.http_only
+            same_site: match r.same_site {
+                "0" => .None
+                "1" => .Lax
+                "2" => .Strict
+                _ => .Unspecified
+            }
+            expires
+        })
+    }
+    jar
+}
+
+/// Chrome's cookie key: PBKDF2 over the password macOS keeps under "Chrome Safe Storage".
+pub fn key_of(password: str) -> Vec<u8> {
+    std.crypto.pbkdf2_hmac_sha1(std.bytes.of_str(password), b"saltysalt", 1003, 16) ?? []
+}
+
+priv fn tool(program: str, args: Vec<str>) -> std.sys.Command {
+    let cmd = std.sys.command(program)
+    cmd.args = args.clone()
+    cmd
+}
+
+/// Reading the key triggers one Keychain prompt: the user sees exactly what happens.
+priv fn safe_storage_password() -> str needs { std.sys.Process } fails { Unreadable } {
+    let out = std.sys.Process.run(tool("/usr/bin/security", ["find-generic-password", "-ws", "Chrome Safe Storage"])) catch {
+        _ => fail Unreadable { why: "macOS did not give access to the \"Chrome Safe Storage\" key in the Keychain." }
+    }
+    out.stdout.trim().clone()
+}
+
+/// Reads and decrypts the Google cookies of a Chrome profile that is no longer running. `scratch`
+/// is a folder of the caller's for a working copy of the store.
+pub fn read_profile(profile: str, scratch: str) -> Jar
+    needs { CommonCrypto, std.sys.Fs, std.sys.Process }
+    fails { Unreadable }
+{
+    // Newer Chrome keeps the store under Network/
+    let source = std.path.join(profile, "Cookies")
+    if !(std.sys.Fs.exists(source) ?? false) { source = std.path.join(profile, "Network/Cookies") }
+    if !(std.sys.Fs.exists(source) ?? false) {
+        fail Unreadable { why: "Chrome saved no cookies in its new profile. Sign in to Gmail there before importing." }
+    }
+    let password = safe_storage_password()?
+    let copy = std.path.join(scratch, "Cookies")
+    try {
+        std.sys.Fs.copy_file(source, copy)?
+        for ext in ["-wal", "-shm"] {
+            if std.sys.Fs.exists("$source$ext")? { std.sys.Fs.copy_file("$source$ext", "$copy$ext")? }
+        }
+    } catch {
+        std.sys.IoError { path, .. } => fail Unreadable { why: "Could not copy Chrome's cookie store ($path)." }
+    }
+    let raw = std.sys.Process.run(tool("/usr/bin/sqlite3", ["-tabs", copy.clone(), QUERY])) catch {
+        _ => fail Unreadable { why: "Chrome's cookie store could not be read." }
+    }
+    jar_of(raw.stdout, key_of(password))
+}

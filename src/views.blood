@@ -1,0 +1,664 @@
+/// The web views: one per tab, one per window a page opened, and what their pages may do.
+namespace gtray.shell
+
+const INBOX_URL: str = "https://mail.google.com/mail/u/0/"
+
+/// The first page of an account, and where its unread mail is counted. Both can be pointed at a
+/// local server in development.
+pub fn inbox_url() -> str needs { std.sys.Env } { std.sys.Env.var("GTRAY_INBOX_URL") ?? INBOX_URL }
+
+/// Who a web view belongs to.
+@derive(Copy)
+pub enum Owner { Page, Tab { serial: u64 }, Popup { serial: u64, tabs: bool }, Nobody }
+
+pub fn owner_of(web: gtray.mac.Obj) -> Owner needs { gtray.mac.Mac } {
+    look() { w => w.owner(web) }
+}
+
+priv fn World.owner(w: World, web: gtray.mac.Obj) -> Owner {
+    for s in w.app.slots {
+        for t in s.strip.tabs {
+            if t.view == web { return .Tab(s.serial) }
+        }
+    }
+    for p in w.popups {
+        if p.web == web { return .Popup { serial: p.serial, tabs: p.tabs } }
+    }
+    if web == w.rail || web == w.tip || web == w.finder { return .Page }
+    if w.settings is .Some(s) && s.web == web { return .Page }
+    .Nobody
+}
+
+/// The active account's active tab.
+pub fn active_view() -> Option<gtray.mac.Obj> needs { gtray.mac.Mac } {
+    look() { w =>
+        let view: Option<gtray.mac.Obj> = .None
+        if w.app.active() is .Some(i) {
+            let strip = w.app.slots[i].strip
+            if strip.index(strip.active) is .Some(t) { view = .Some(strip.tabs[t].view) }
+        }
+        view
+    }
+}
+
+/// The view menu commands act on: the focused popup's, or else the active tab.
+pub fn target_view() -> Option<gtray.mac.Obj> needs { gtray.mac.Mac } {
+    if focused_popup() is .Some(p) { return .Some(p.web) }
+    active_view()
+}
+
+pub fn focused_popup() -> Option<Popup> needs { gtray.mac.Mac } {
+    let .Some(key) = gtray.mac.Mac.key_window(gtray.mac.app()) else { return .None }
+    look() { w =>
+        let hit: Option<Popup> = .None
+        for p in w.popups {
+            if p.window == key { hit = .Some(p) }
+        }
+        hit
+    }
+}
+
+/// The browser profile of an account: isolated, on disk, named by the account's id.
+priv fn store(id: str) -> gtray.mac.Obj needs { gtray.mac.Mac } {
+    let alloc = gtray.mac.Mac.alloc(gtray.mac.Mac.uuid_cls())
+    let .Some(uuid) = gtray.mac.Mac.init_uuid(alloc, gtray.mac.ns(id)) else {
+        // Startup replaces ids that are not UUIDs, so this is a view that must not keep anything
+        return gtray.mac.Mac.memory_store(gtray.mac.Mac.store_cls())
+    }
+    gtray.mac.Mac.store_for(gtray.mac.Mac.store_cls(), gtray.mac.Mac.autorelease(uuid))
+}
+
+pub fn is_uuid(id: str) -> bool needs { gtray.mac.Mac } {
+    let .Some(uuid) = gtray.mac.Mac.init_uuid(gtray.mac.Mac.alloc(gtray.mac.Mac.uuid_cls()), gtray.mac.ns(id)) else { return false }
+    gtray.mac.Mac.release(uuid)
+    true
+}
+
+pub fn store_of(serial: u64) -> Option<gtray.mac.Obj> needs { gtray.mac.Mac } {
+    let id = look() { w =>
+        match w.app.index(serial) {
+            .Some(i) => Option.Some(w.app.config.accounts[i].id.clone())
+            .None => Option<str>.None
+        }
+    }
+    match id {
+        .Some(i) => .Some(store(i))
+        .None => .None
+    }
+}
+
+/// Deletes a removed account's profile. Its files go once the last view that used it is gone, so
+/// the contents are cleared first, which works right away.
+pub fn delete_store(id: str) needs { gtray.mac.Live, std.Unsafe } {
+    let done = gtray.mac.Mac.done_block() { => }
+    defer objc.once_block_release(move done)
+    gtray.mac.Mac.clear_store(store(id), gtray.mac.Mac.all_data_types(gtray.mac.Mac.store_cls()), gtray.mac.Mac.distant_past(gtray.mac.Mac.date_cls()), done)
+}
+
+/// The configuration of a view that shows Google pages with the session of `data`.
+priv fn mail_configuration(data: gtray.mac.Obj) -> gtray.mac.Obj needs { gtray.mac.Mac } {
+    let (hub, agent, page, watch) = look() { w => (w.hub, w.agent.clone(), w.page_script.clone(), w.watch_script.clone()) }
+    let conf = gtray.mac.Mac.autorelease(gtray.mac.Mac.new(gtray.mac.Mac.web_conf_cls()))
+    gtray.mac.Mac.set_store(conf, data)
+    gtray.mac.Mac.set_agent_suffix(conf, gtray.mac.ns(agent))
+    gtray.mac.Mac.set_value(gtray.mac.Mac.preferences(conf), .Some(gtray.mac.Mac.number_bool(gtray.mac.Mac.number_cls(), true)), gtray.mac.ns("elementFullscreenEnabled"))
+    let scripts = gtray.mac.Mac.content_controller(conf)
+    let own = gtray.mac.Mac.client_world(gtray.mac.Mac.world_cls())
+    add_script(scripts, page, gtray.mac.Mac.page_world(gtray.mac.Mac.world_cls()))
+    add_script(scripts, watch, own)
+    gtray.mac.Mac.add_world_handler(scripts, hub, own, gtray.mac.ns("gtrayPage"))
+    conf
+}
+
+priv fn add_script(controller: gtray.mac.Obj, source: str, world: gtray.mac.Obj) needs { gtray.mac.Mac } {
+    let script = gtray.mac.Mac.init_script(gtray.mac.Mac.alloc(gtray.mac.Mac.user_script_cls()), gtray.mac.ns(source), 0, false, world)
+    gtray.mac.Mac.add_script(controller, gtray.mac.Mac.autorelease(script))
+}
+
+/// A web view for Google pages. The caller owns it; `drop_view` ends it.
+priv fn mail_view(frame: objc.CgRect, conf: gtray.mac.Obj) -> gtray.mac.Obj needs { gtray.mac.Mac } {
+    let (cls, hub) = look() { w => (w.web_class, w.hub) }
+    let web = gtray.mac.Mac.init_web(gtray.mac.Mac.alloc(cls), frame, conf)
+    gtray.mac.Mac.set_navigation_delegate(web, .Some(hub))
+    gtray.mac.Mac.set_ui_delegate(web, .Some(hub))
+    gtray.mac.Mac.set_swipe(web, true)
+    gtray.mac.Mac.set_magnification(web, true)
+    gtray.mac.Mac.set_inspectable(web, true)
+    gtray.mac.Mac.observe(web, hub, gtray.mac.ns("title"), 1, 0)
+    web
+}
+
+/// Ends a web view: its page closes (a Meet call hangs up) once Cocoa lets go of it.
+priv fn drop_view(web: gtray.mac.Obj) needs { gtray.mac.Mac } {
+    let hub = edit() { w =>
+        w.loading.retain { v => v != web }
+        if w.pointed is .Some(p) && p.web == web { w.pointed = .None }
+        w.hub
+    }
+    gtray.mac.Mac.unobserve(web, hub, gtray.mac.ns("title"))
+    gtray.mac.Mac.set_navigation_delegate(web, .None)
+    gtray.mac.Mac.set_ui_delegate(web, .None)
+    gtray.mac.Mac.stop(web)
+    gtray.mac.Mac.remove_view(web)
+    let _ = gtray.mac.Mac.autorelease(web)
+}
+
+pub fn load(web: gtray.mac.Obj, url: str) needs { gtray.mac.Mac } {
+    let .Some(u) = gtray.mac.url(url) else { return }
+    let _ = gtray.mac.Mac.load(web, gtray.mac.Mac.request(gtray.mac.Mac.request_cls(), u))
+}
+
+/// The area right of the sidebar and below the top row.
+priv fn mail_frame(content: gtray.mac.Obj) -> objc.CgRect needs { gtray.mac.Mac } {
+    let b = gtray.mac.Mac.bounds(content)
+    objc.CgRect.new(SIDEBAR, 0.0, std.num.max(0.0, b.size.width - SIDEBAR), std.num.max(0.0, b.size.height - TOP_BAR))
+}
+
+/// Adds a hidden tab to the account and starts loading `url` in it.
+priv fn add_tab(serial: u64, key: str, app: Option<gtray.route.App>, url: str) needs { gtray.mac.Mac } {
+    let .Some(data) = store_of(serial) else { return }
+    let (window, tip) = look() { w => (w.window, w.tip) }
+    let content = gtray.mac.Mac.content(window)
+    let web = mail_view(mail_frame(content), mail_configuration(data))
+    gtray.mac.Mac.set_autoresize(web, 2 | 16) // width and height follow the window
+    gtray.mac.Mac.set_hidden(web, true)
+    let zoom = edit() { w =>
+        let level: i64 = 0
+        if w.app.index(serial) is .Some(i) {
+            w.app.slots[i].strip.tabs.push(gtray.tabs.Tab<gtray.mac.Obj> { key: key.clone(), app, home: url.clone(), view: web })
+            level = w.app.config.accounts[i].zoom_level ?? 0
+        }
+        level
+    }
+    if zoom != 0 { gtray.mac.Mac.set_page_zoom(web, gtray.config.zoom_factor(zoom)) }
+    gtray.mac.Mac.add_subview_at(content, web, -1, .Some(tip)) // below the tooltip and the find bar
+    load(web, url)
+}
+
+pub fn open_inbox(serial: u64) needs { gtray.mac.Live } {
+    add_tab(serial, gtray.tabs.INBOX, .None, inbox_url())
+}
+
+/// Shows the active account's active tab, hides the rest and gives it the keyboard.
+pub fn show_active_view() needs { gtray.mac.Mac } {
+    let shown = active_view()
+    let (window, views) = look() { w =>
+        let all: Vec<gtray.mac.Obj> = []
+        for s in w.app.slots {
+            for t in s.strip.tabs { all.push(t.view) }
+        }
+        (w.window, all)
+    }
+    for v in views { gtray.mac.Mac.set_hidden(v, shown != .Some(v)) }
+    if shown is .Some(v) { let _ = gtray.mac.Mac.focus(window, .Some(v)) }
+}
+
+/// Opens an app's home page as a tab of the active account, or goes back to it if it is open.
+pub fn open_app(app: gtray.route.App) needs { gtray.mac.Live, std.Unsafe } {
+    let .Some(serial) = active_serial() else { return }
+    let is_open = look() { w =>
+        match w.app.index(serial) {
+            .Some(i) => w.app.slots[i].strip.index(app.key()) is .Some(_)
+            .None => false
+        }
+    }
+    if !is_open { add_tab(serial, app.key(), .Some(app), app.home()) }
+    select_tab(app.key())
+}
+
+/// Opens a clicked document in a tab of its own, or goes to the tab that already shows it.
+priv fn open_doc(serial: u64, app: gtray.route.App, url: str) needs { gtray.mac.Live, std.Unsafe } {
+    close_find()
+    let tabs = look() { w =>
+        match w.app.index(serial) {
+            .Some(i) => [(t.key.clone(), t.view) for t in w.app.slots[i].strip.tabs]
+            .None => []
+        }
+    }
+    if tabs.is_empty() { return }
+    let key = ""
+    if gtray.route.doc_id(url) is .Some(id) {
+        for t in tabs {
+            if key.is_empty() && gtray.mac.address(gtray.mac.Mac.url_of(t.1)).contains(id) { key = t.0.clone() }
+        }
+    }
+    if key.is_empty() {
+        let n = edit() { w =>
+            w.app.docs += 1
+            w.app.docs
+        }
+        key = "${app.key()}:$n"
+        add_tab(serial, key, .Some(app), url)
+    }
+    edit() { w =>
+        if w.app.index(serial) is .Some(i) { let _ = w.app.slots[i].strip.select(key) }
+    }
+    show_active_view()
+    refresh()
+}
+
+/// Selects a tab of the active account.
+pub fn select_tab(key: str) needs { gtray.mac.Live, std.Unsafe } {
+    close_find()
+    let done = edit() { w =>
+        match w.app.active() {
+            .Some(i) => w.app.slots[i].strip.select(key)
+            .None => false
+        }
+    }
+    if !done { return }
+    show_active_view()
+    refresh()
+}
+
+/// Closes a tab of the active account.
+pub fn close_tab(key: str) needs { gtray.mac.Live, std.Unsafe } {
+    close_find()
+    let gone = edit() { w =>
+        let view: Option<gtray.mac.Obj> = .None
+        if w.app.active() is .Some(i) {
+            if w.app.slots[i].strip.close(key) is .Some(t) { view = .Some(t.view) }
+        }
+        view
+    }
+    let .Some(view) = gone else { return }
+    show_active_view()
+    drop_view(view)
+    refresh()
+}
+
+/// Closes every tab and window of an account.
+pub fn close_account_views(serial: u64) needs { gtray.mac.Mac } {
+    let (views, windows) = edit() { w =>
+        let views: Vec<gtray.mac.Obj> = []
+        if w.app.index(serial) is .Some(i) {
+            for t in w.app.slots[i].strip.tabs { views.push(t.view) }
+            w.app.slots[i].strip.tabs.clear()
+        }
+        (views, [p.window for p in w.popups if p.serial == serial])
+    }
+    for v in views { drop_view(v) }
+    for p in windows { gtray.mac.Mac.close(p) }
+}
+
+/// Sends the account's inbox back to Gmail, to pick up a changed session.
+pub fn reload_inbox(serial: u64) needs { gtray.mac.Live } {
+    if inbox_view(serial) is .Some(v) { load(v, inbox_url()) }
+}
+
+pub fn inbox_view(serial: u64) -> Option<gtray.mac.Obj> needs { gtray.mac.Mac } {
+    look() { w =>
+        let view: Option<gtray.mac.Obj> = .None
+        if w.app.index(serial) is .Some(i) {
+            if w.app.slots[i].strip.index(gtray.tabs.INBOX) is .Some(t) { view = .Some(w.app.slots[i].strip.tabs[t].view) }
+        }
+        view
+    }
+}
+
+/// Reloads a view. One whose first page never came (offline at launch) has nothing to reload: it
+/// starts over.
+pub fn reload(web: gtray.mac.Obj, from_origin: bool) needs { gtray.mac.Mac } {
+    if gtray.mac.address(gtray.mac.Mac.url_of(web)).is_empty() {
+        let home = look() { w =>
+            let url = ""
+            for s in w.app.slots {
+                for t in s.strip.tabs {
+                    if t.view == web { url = t.home.clone() }
+                }
+            }
+            url
+        }
+        if !home.is_empty() { load(web, home) }
+        return
+    }
+    let _ = if from_origin { gtray.mac.Mac.reload_origin(web) } else { gtray.mac.Mac.reload(web) }
+}
+
+// ---- windows opened by pages ----
+
+/// Opens a window that shares the session of `serial` and answers its web view.
+priv fn open_popup(serial: u64, tabs: bool, conf: gtray.mac.Obj, width: f64, height: f64) -> gtray.mac.Obj needs { gtray.mac.Mac } {
+    let hub = look() { w => w.hub }
+    // Titled, closable, miniaturizable, resizable
+    let window = gtray.mac.Mac.init_window(gtray.mac.Mac.alloc(gtray.mac.Mac.window_cls()), objc.CgRect.new(0.0, 0.0, width, height), 15, 2, false)
+    gtray.mac.Mac.set_released(window, false)
+    gtray.mac.Mac.set_tabbing(window, 2)
+    gtray.mac.Mac.set_title(window, gtray.mac.ns("GTray"))
+    place_centered(window, width, height)
+    let content = gtray.mac.Mac.content(window)
+    let web = mail_view(gtray.mac.Mac.bounds(content), conf)
+    gtray.mac.Mac.set_autoresize(web, 2 | 16)
+    gtray.mac.Mac.add_subview(content, web)
+    gtray.mac.Mac.set_delegate(window, .Some(hub))
+    edit() { w => w.popups.push(Popup { window, web, serial, tabs, blank: true, zoom: 0 }) }
+    gtray.mac.Mac.show(window, .None)
+    let _ = gtray.mac.Mac.focus(window, .Some(web))
+    web
+}
+
+/// The window of a popup is closing: lets go of its view.
+pub fn on_window_closing(window: gtray.mac.Obj) needs { gtray.mac.Mac } {
+    let gone = edit() { w =>
+        let hit: Option<gtray.mac.Obj> = .None
+        for p in w.popups {
+            if p.window == window { hit = .Some(p.web) }
+        }
+        w.popups.retain { p => p.window != window }
+        hit
+    }
+    let .Some(web) = gone else { return }
+    drop_view(web)
+    gtray.mac.Mac.set_delegate(window, .None)
+    let _ = gtray.mac.Mac.autorelease(window)
+}
+
+/// A page asked for a new window. Answers the view WebKit should load it in, if it gets one.
+pub fn on_open_window(web: gtray.mac.Obj, conf: gtray.mac.Obj, action: gtray.mac.Obj) -> Option<gtray.mac.Obj> needs { gtray.mac.Live, std.Unsafe } {
+    let url = gtray.mac.address(gtray.mac.Mac.url_of(gtray.mac.Mac.request_of(action)))
+    let (serial, tabs) = match owner_of(web) {
+        .Tab(s) => (s, true)
+        .Popup { serial, tabs } => (serial, tabs)
+        _ => return .None
+    }
+    match gtray.route.popup(url, tabs) {
+        .Window => .Some(open_popup(serial, tabs, conf, 1000.0, 720.0))
+        .Meet(target) => {
+            if store_of(serial) is .Some(data) {
+                load(open_popup(serial, false, mail_configuration(data), 1100.0, 760.0), target)
+            }
+            .None
+        }
+        .Doc { app, url: target } => {
+            show_window()
+            open_doc(serial, app, target)
+            .None
+        }
+        .Browser(target) => {
+            gtray.mac.open_external(target)
+            .None
+        }
+    }
+}
+
+// ---- navigation ----
+
+const CANCEL: i64 = 0
+const ALLOW: i64 = 1
+const DOWNLOAD: i64 = 2
+
+/// Decides a navigation: Google stays, everything else opens in the default browser.
+pub fn decide_navigation(web: gtray.mac.Obj, action: gtray.mac.Obj) -> i64 needs { gtray.mac.Live, std.Unsafe } {
+    let url = gtray.mac.address(gtray.mac.Mac.url_of(gtray.mac.Mac.request_of(action)))
+    let owner = owner_of(web)
+    if owner is .Page {
+        // The app's own pages have the app's message handler: nothing else may load there
+        let home = gtray.mac.address(.Some(gtray.mac.Mac.file_url(gtray.mac.Mac.url_cls(), gtray.mac.ns(look() { w => "${w.ui}/" }))))
+        return if url.starts_with(home) || url == "about:blank" { ALLOW } else { CANCEL }
+    }
+    if gtray.mac.Mac.wants_download(action) { return DOWNLOAD }
+    let .Some(frame) = gtray.mac.Mac.target_frame(action) else { return ALLOW } // asks for a window next
+    if !gtray.mac.Mac.is_main_frame(frame) { return ALLOW }
+    let (is_redirect, is_blank_popup) = edit() { w =>
+        let blank = false
+        for p in w.popups {
+            if p.web == web { blank = p.blank }
+        }
+        (w.loading.contains(web), blank)
+    }
+    // A Google page may redirect elsewhere to sign in (a company's own login) and come back
+    if gtray.route.stays(url) || is_redirect || url.starts_with(inbox_url()) {
+        edit() { w =>
+            if !w.loading.contains(web) { w.loading.push(web) }
+        }
+        return ALLOW
+    }
+    gtray.mac.open_external(gtray.route.unwrap(url))
+    // A blank popup that ends up here was only a vehicle for the link
+    if is_blank_popup {
+        if gtray.mac.Mac.window(web) is .Some(window) { after(0.0, .CloseWindow(window)) }
+    }
+    CANCEL
+}
+
+/// Decides what to do with an answer: show it, or download it.
+pub fn decide_response(response: gtray.mac.Obj) -> i64 needs { gtray.mac.Mac } {
+    if !gtray.mac.Mac.can_show(response) { return DOWNLOAD }
+    let http = gtray.mac.Mac.response(response)
+    if gtray.mac.Mac.responds(http, gtray.mac.Mac.sel(c"valueForHTTPHeaderField:")) {
+        let kind = gtray.mac.text(gtray.mac.Mac.header(http, gtray.mac.ns("Content-Disposition")))
+        if std.text.ascii_lower_str(kind.trim()).starts_with("attachment") { return DOWNLOAD }
+    }
+    ALLOW
+}
+
+pub fn on_committed(web: gtray.mac.Obj) needs { gtray.mac.Mac } {
+    let url = gtray.mac.address(gtray.mac.Mac.url_of(web))
+    edit() { w =>
+        w.loading.retain { v => v != web }
+        if !url.is_empty() && url != "about:blank" {
+            for p in mut w.popups {
+                if p.web == web { p.blank = false }
+            }
+        }
+    }
+}
+
+pub fn on_load_failed(web: gtray.mac.Obj) needs { gtray.mac.Mac } {
+    edit() { w => w.loading.retain { v => v != web } }
+}
+
+pub fn on_loaded(web: gtray.mac.Obj) needs { gtray.mac.Live, std.Unsafe } {
+    let owner = owner_of(web)
+    if owner is .Tab(serial) && inbox_view(serial) == .Some(web) {
+        look_for_photo(web, 5)
+        look_for_block(web, 6)
+    }
+}
+
+/// The process behind a page died (memory pressure, a crash): load it again.
+pub fn on_process_gone(web: gtray.mac.Obj) needs { gtray.mac.Mac } {
+    on_load_failed(web)
+    let _ = gtray.mac.Mac.reload(web)
+}
+
+/// A page's title changed: it names document tabs and popup windows, and tells that something
+/// happened in Gmail (mail was read or archived).
+pub fn on_title(web: gtray.mac.Obj) needs { gtray.mac.Live, std.Unsafe } {
+    match owner_of(web) {
+        .Tab(serial) => {
+            if inbox_view(serial) != .Some(web) {
+                refresh()
+                return
+            }
+            // Titles change a lot while mail is opened: wait for a pause
+            let turn = edit() { w =>
+                match w.app.index(serial) {
+                    .Some(i) => {
+                        w.app.slots[i].activity += 1
+                        w.app.slots[i].activity
+                    }
+                    .None => 0
+                }
+            }
+            after(0.8, .Activity { serial, turn })
+        }
+        .Popup { .. } => {
+            let title = gtray.mac.text(gtray.mac.Mac.title(web))
+            if !title.is_empty() && gtray.mac.Mac.window(web) is .Some(window) { gtray.mac.Mac.set_title(window, gtray.mac.ns(title)) }
+        }
+        _ => {}
+    }
+}
+
+priv fn on_activity(serial: u64, turn: u64) needs { gtray.mac.Live, std.Unsafe } {
+    let is_latest = look() { w =>
+        match w.app.index(serial) {
+            .Some(i) => w.app.slots[i].activity == turn
+            .None => false
+        }
+    }
+    if is_latest { poll(serial) }
+}
+
+// ---- what is read from the inbox page ----
+
+/// Reads the profile photo from the signed-in Gmail. No OAuth: it is on the page.
+const PHOTO_JS: str = r#"(() => {
+  const acct = document.querySelector('a[aria-label^="Google Account"] img, a[href*="SignOutOptions"] img')
+  const img = acct || Array.from(document.images).find((i) => i.src.includes('googleusercontent.com'))
+  if (!img || !img.src) return null
+  return img.src.replace(/=s\d+(-[a-z]+)*$/i, '=s96')
+})()"#
+
+/// Gmail adds the photo late, so a page without one is asked again.
+priv fn look_for_photo(web: gtray.mac.Obj, tries: u64) needs { gtray.mac.Live, std.Unsafe } {
+    if !(owner_of(web) is .Tab(_)) { return }
+    let block = gtray.mac.Mac.result_block() { value, _ =>
+        match gtray.mac.js_text(value) {
+            .Some(url) => on_photo(web, url)
+            .None => { if tries > 0 { after(1.5, .Photo { web, tries: tries - 1 }) } }
+        }
+    }
+    defer objc.once_block_release(move block)
+    eval(web, PHOTO_JS, block)
+}
+
+priv fn on_photo(web: gtray.mac.Obj, url: str) needs { gtray.mac.Live, std.Unsafe } {
+    let .Tab(serial) = owner_of(web) else { return }
+    if !url.starts_with("https://") { return }
+    let is_new = edit() { w =>
+        let changed = false
+        if w.app.index(serial) is .Some(i) && w.app.config.accounts[i].photo_url != .Some(url.clone()) {
+            w.app.config.accounts[i].photo_url = .Some(url.clone())
+            changed = true
+        }
+        changed
+    }
+    if !is_new { return }
+    save()
+    refresh()
+}
+
+/// Runs a script beside the page, in the app's own world.
+pub fn eval(web: gtray.mac.Obj, js: str, done: objc.OnceBlock<fn(Option<gtray.mac.Obj>, Option<gtray.mac.Obj>) -> ()>) needs { gtray.mac.Mac } {
+    gtray.mac.Mac.eval(web, gtray.mac.ns(js), .None, gtray.mac.Mac.client_world(gtray.mac.Mac.world_cls()), done)
+}
+
+/// Google draws "This browser or app may not be secure" some time after the page loads, so the text
+/// is checked for about 5 seconds. Best effort, for English: the menu item is the real way out.
+priv fn look_for_block(web: gtray.mac.Obj, tries: u64) needs { gtray.mac.Live, std.Unsafe } {
+    let .Tab(serial) = owner_of(web) else { return }
+    if !gtray.mac.address(gtray.mac.Mac.url_of(web)).contains("accounts.google.com") { return }
+    let block = gtray.mac.Mac.result_block() { value, _ =>
+        if gtray.mac.js_text(value) == .Some("blocked") {
+            on_login_blocked(serial)
+        } else if tries > 0 {
+            after(0.8, .Blocked { web, tries: tries - 1 })
+        }
+    }
+    defer objc.once_block_release(move block)
+    eval(web, "(document.body?.innerText ?? '').toLowerCase().includes('may not be secure') ? 'blocked' : ''", block)
+}
+
+priv fn on_login_blocked(serial: u64) needs { gtray.mac.Live, std.Unsafe } {
+    let is_first = edit() { w =>
+        match w.app.index(serial) {
+            .Some(i) => !std.mem.replace(mut w.app.slots[i].block_reported, true)
+            .None => false
+        }
+    }
+    if is_first { offer_chrome(serial) }
+}
+
+// ---- zoom ----
+
+/// Zooms the focused popup for as long as it is open, or the active account for good.
+pub fn zoom(delta: Option<i64>) needs { gtray.mac.Live } {
+    if focused_popup() is .Some(p) {
+        let level = gtray.config.zoom_step(p.zoom, delta)
+        edit() { w =>
+            for q in mut w.popups {
+                if q.web == p.web { q.zoom = level }
+            }
+        }
+        gtray.mac.Mac.set_page_zoom(p.web, gtray.config.zoom_factor(level))
+        return
+    }
+    let (level, views) = edit() { w =>
+        let level: i64 = 0
+        let views: Vec<gtray.mac.Obj> = []
+        if w.app.active() is .Some(i) {
+            level = gtray.config.zoom_step(w.app.config.accounts[i].zoom_level ?? 0, delta)
+            w.app.config.accounts[i].zoom_level = .Some(level)
+            for t in w.app.slots[i].strip.tabs { views.push(t.view) }
+        }
+        (level, views)
+    }
+    if views.is_empty() { return }
+    for v in views { gtray.mac.Mac.set_page_zoom(v, gtray.config.zoom_factor(level)) }
+    save()
+}
+
+// ---- downloads ----
+
+/// `name` in `dir`, or `name (1)`, `name (2)`… when it is taken.
+pub fn free_path(dir: str, name: str) -> str needs { std.sys.Fs } {
+    let dot = name.len()
+    for i in 1..name.len() {
+        if name.byte(i) == '.' { dot = i }
+    }
+    let path = std.path.join(dir, name)
+    let n: u64 = 0
+    while std.sys.Fs.exists(path) ?? false {
+        n += 1
+        path = std.path.join(dir, "${name[0..dot]} ($n)${name[dot..]}")
+    }
+    path
+}
+
+/// Attachments go straight to ~/Downloads, like in a browser. Answers the path, or `.None` to
+/// cancel.
+pub fn on_download_name(item: gtray.mac.Obj, suggested: str) -> Option<str> needs { gtray.mac.Live } {
+    let home = std.sys.Env.var("GTRAY_DOWNLOADS") ?? std.path.join(std.sys.Env.var("HOME") ?? "/", "Downloads")
+    // The server names the file: keep it one, inside the folder
+    let name = suggested.replace("/", "_").replace(":", "_").trim().clone()
+    if name.is_empty() || name == "." || name == ".." { name = "download" }
+    let taken = look() { w => [d.path.clone() for d in w.downloads] }
+    let path = free_path(home, name)
+    if taken.contains(path) { path = free_path(home, "${item.address()}-$name") }
+    edit() { w => w.downloads.push(Download { item, path: path.clone() }) }
+    .Some(path)
+}
+
+/// The Dock's Downloads stack bounces on success; a failure is told.
+pub fn on_download_end(item: gtray.mac.Obj, is_ok: bool) needs { gtray.mac.Live, std.Unsafe } {
+    let gone = edit() { w =>
+        let path = ""
+        for d in w.downloads {
+            if d.item == item { path = d.path.clone() }
+        }
+        w.downloads.retain { d => d.item != item }
+        path
+    }
+    gtray.mac.Mac.release(item)
+    if is_ok {
+        if !gone.is_empty() { gtray.mac.Mac.post(gtray.mac.Mac.default_center(gtray.mac.Mac.distributed_cls()), gtray.mac.ns("com.apple.DownloadFileFinished"), .Some(gtray.mac.ns(gone))) }
+        return
+    }
+    notify("Download failed", "", std.path.file_name(gone) ?? "", "", "")
+}
+
+/// A navigation of `web` or a menu command became a download. It is kept until it ends.
+pub fn on_download_start(web: gtray.mac.Obj, item: gtray.mac.Obj) needs { gtray.mac.Live, std.Unsafe } {
+    gtray.mac.Mac.set_delegate(gtray.mac.Mac.retain(item), .Some(look() { w => w.hub }))
+    // A window opened only for the file has nothing to show
+    let vehicle = look() { w =>
+        let window: Option<gtray.mac.Obj> = .None
+        for p in w.popups {
+            if p.web == web && p.blank { window = .Some(p.window) }
+        }
+        window
+    }
+    if vehicle is .Some(window) { after(0.0, .CloseWindow(window)) }
+}

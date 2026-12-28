@@ -1,0 +1,159 @@
+/// Where a link goes: stay in the page, a tab, a window that shares the account's session, or the
+/// default browser.
+namespace gtray.route
+
+/// Google apps that open as tabs next to the inbox.
+@derive(Copy, Eq, Show)
+pub enum App { Calendar, Meet, Drive, Docs, Sheets, Slides }
+
+pub const APPS: [App; 6] = [.Calendar, .Meet, .Drive, .Docs, .Sheets, .Slides]
+
+/// The app's key in the sidebar page (and the name of its icon).
+pub fn App.key(a: App) -> str {
+    match a {
+        .Calendar => "calendar"
+        .Meet => "meet"
+        .Drive => "drive"
+        .Docs => "docs"
+        .Sheets => "sheets"
+        .Slides => "slides"
+    }
+}
+
+pub fn App.from_key(key: str) -> Option<App> {
+    for a in APPS {
+        if a.key() == key { return .Some(a) }
+    }
+    .None
+}
+
+pub fn App.home(a: App) -> str {
+    match a {
+        .Calendar => "https://calendar.google.com/"
+        .Meet => "https://meet.google.com/"
+        .Drive => "https://drive.google.com/"
+        .Docs => "https://docs.google.com/document/"
+        .Sheets => "https://docs.google.com/spreadsheets/"
+        .Slides => "https://docs.google.com/presentation/"
+    }
+}
+
+/// What to do with a page's request for a new window.
+@derive(Eq, Show)
+pub enum Popup {
+    /// Its own window, sharing the account's session: compose, print, attachments, sign-in.
+    Window
+    /// A Meet call, in a call-sized window.
+    Meet { url: str }
+    /// A document, in the matching editor tab of the account.
+    Doc { app: App, url: str }
+    /// Anything else: the default browser.
+    Browser { url: str }
+}
+
+/// The lowercase host of an `http(s)` URL.
+priv fn host_of(url: str) -> Option<str> {
+    let u = std.url.parse(url) catch { std.Malformed { .. } => return .None }
+    if u.scheme != "https" && u.scheme != "http" { return .None }
+    .Some(u.host.clone())
+}
+
+priv fn is_letters(s: str) -> bool {
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b < 'a' || b > 'z' { return false }
+    }
+    !s.is_empty()
+}
+
+/// `host` is `name` or one of its subdomains.
+priv fn under(host: str, name: str) -> bool { host == name || host.ends_with(".$name") }
+
+/// `google.<tld>` and `google.com.<cc>` / `google.co.<cc>`, with any subdomain. Unlike a plain
+/// `google.*.*` match, this refuses look-alikes such as `google.evil.com`.
+priv fn is_google_domain(host: str) -> bool {
+    let labels = host.split(".")
+    let n = labels.len()
+    if n >= 2 && labels[n - 2] == "google" && is_letters(labels[n - 1]) { return true }
+    n >= 3 && labels[n - 3] == "google" && (labels[n - 2] == "com" || labels[n - 2] == "co")
+        && labels[n - 1].len() == 2 && is_letters(labels[n - 1])
+}
+
+/// Domains a GTray view may navigate to in place: Gmail and Google's sign-in flow, which bounces
+/// through youtube and gstatic to sync cookies.
+pub fn is_google(url: str) -> bool {
+    let .Some(host) = host_of(url) else { return false }
+    is_google_domain(host) || under(host, "youtube.com") || under(host, "googleusercontent.com")
+        || under(host, "gstatic.com")
+}
+
+/// Whether a main-frame navigation to `url` stays in the view. Pages also navigate their own blank
+/// and `blob:` documents (print and PDF views), which mean nothing to another browser.
+pub fn stays(url: str) -> bool {
+    url.is_empty() || url.starts_with("about:") || url.starts_with("blob:") || is_google(url)
+}
+
+/// Gmail wraps many email links in Google's redirector (`https://www.google.com/url?q=<target>`).
+/// Route on the real target.
+pub fn unwrap(url: str) -> str {
+    let u = std.url.parse(url) catch { std.Malformed { .. } => return url.clone() }
+    if u.path != "/url" || !is_google(url) { return url.clone() }
+    let query = u.query.clone() ?? ""
+    let target = std.url.query_param(query, "q") ?? std.url.query_param(query, "url") ?? ""
+    if target.is_empty() { url.clone() } else { target }
+}
+
+/// The editor that hosts a docs.google.com document. Anything else on that host (Forms, the
+/// editors' own popups) has none.
+pub fn doc_app(url: str) -> Option<App> {
+    let u = std.url.parse(url) catch { std.Malformed { .. } => return .None }
+    if u.host != "docs.google.com" { return .None }
+    if u.path.starts_with("/document") { return .Some(.Docs) }
+    if u.path.starts_with("/spreadsheets") { return .Some(.Sheets) }
+    if u.path.starts_with("/presentation") { return .Some(.Slides) }
+    .None
+}
+
+/// The `/d/<id>` part of a document's URL, which survives the editor's own `#gid` navigation.
+pub fn doc_id(url: str) -> Option<str> {
+    let at: u64 = 0
+    loop {
+        let start = url.find_from("/d/", at) catch { NotFound => return .None }
+        let end = start + 3
+        while end < url.len() && url.byte(end) != '/' && url.byte(end) != '?' && url.byte(end) != '#' { end += 1 }
+        if end > start + 3 { return .Some(url[start..end].clone()) }
+        at = start + 1
+    }
+}
+
+/// Windows that must stay inside GTray because they need the account's session: Gmail's own
+/// (compose, print, show original), attachment viewers, Calendar, the Docs editors and sign-in.
+priv fn needs_session(url: str) -> bool {
+    let .Some(host) = host_of(url) else { return false }
+    host == "mail.google.com" || host == "calendar.google.com" || host == "docs.google.com"
+        || host == "accounts.google.com" || under(host, "googleusercontent.com")
+}
+
+/// Routes a page's `window.open(url)` or `target=_blank` link. `tabs` is whether the view belongs to
+/// an account whose tab strip can take a document.
+pub fn popup(url: str, tabs: bool) -> Popup {
+    let target = unwrap(url)
+    if host_of(target) == .Some("meet.google.com") { return .Meet { url: target } }
+    if tabs {
+        if doc_app(target) is .Some(app) { return .Doc { app, url: target } }
+    }
+    if target.is_empty() || target.starts_with("about:") || target.starts_with("blob:") || needs_session(target) {
+        return .Window
+    }
+    .Browser { url: target }
+}
+
+/// Whether macOS may be asked to open `url`. Mail can hold any link: those that reach local files or
+/// run code are dropped.
+pub fn openable(url: str) -> bool {
+    let u = std.url.parse(url) catch { std.Malformed { .. } => return false }
+    match u.scheme {
+        "file" | "javascript" | "data" | "blob" | "about" | "applescript" | "x-apple.systempreferences" => false
+        _ => true
+    }
+}

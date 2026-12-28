@@ -1,0 +1,19 @@
+/// GTray: your Gmail accounts in one native Mac app.
+namespace gtray
+
+pub const BUNDLE_ID: str = "app.gtray.blood"
+
+pub fn main() {
+    provide { std.Unsafe } { provide { gtray.mac.Live, gtray.shell.Hub } {
+        let dir = gtray.shell.data_dir()
+        let _ = try std.sys.Fs.make_dir_all(dir)
+        // One GTray per data folder: a second one hands over to the first
+        let .Some(lock) = std.sys.Fs.try_lock_path(std.path.join(dir, "gtray")) ?? .None else {
+            let others = gtray.mac.Mac.running_apps(gtray.mac.Mac.running_app_cls(), gtray.mac.ns(BUNDLE_ID))
+            for i in 0..gtray.mac.Mac.count(others) { let _ = gtray.mac.Mac.activate_app(gtray.mac.Mac.at(others, i), 1) }
+            return
+        }
+        gtray.shell.run(dir)
+        lock.release()
+    } }
+}
