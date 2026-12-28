@@ -1,4 +1,4 @@
-namespace gtray.feed_tests
+namespace bloodtray.feed_tests
 
 const FEED: str = r#"<?xml version="1.0" encoding="UTF-8"?><feed version="0.3" xmlns="http://purl.org/atom/ns#">
 <title>Gmail - Inbox for ana.b@example.com</title><tagline>New messages in your Gmail Inbox</tagline>
@@ -10,28 +10,28 @@ const FEED: str = r#"<?xml version="1.0" encoding="UTF-8"?><feed version="0.3" x
 <entry><title>Señal</title><id>tag:gmail.google.com,2004:2</id></entry></feed>"#
 
 test "a signed-in feed gives count, address and messages" {
-    let r = gtray.feed.read(200, FEED)
+    let r = bloodtray.feed.read(200, FEED)
     assert r is .Ok { count, email, messages }
         && count == 12 && email == .Some("ana.b@example.com") && messages.len() == 2
         && messages[0].subject == "Q3 &lt; plan \"draft\"" && messages[0].from == "Bob 'B' O"
         && messages[0].link == .Some("https://mail.google.com/mail?account_id=ana.b@example.com&message_id=1a&view=conv")
-        && messages[1] == gtray.feed.Message { id: "tag:gmail.google.com,2004:2", subject: "Señal", from: "" }
+        && messages[1] == bloodtray.feed.Message { id: "tag:gmail.google.com,2004:2", subject: "Señal", from: "" }
 }
 
 test "signed out is told apart from offline" {
-    assert gtray.feed.read(401, "") is .Auth
-    assert gtray.feed.read(200, "<html>Sign in</html>") is .Auth
-    assert gtray.feed.read(200, "<fullcount>x</fullcount>") is .Auth
-    assert gtray.feed.read(0, "") is .Network && gtray.feed.read(503, FEED) is .Network
+    assert bloodtray.feed.read(401, "") is .Auth
+    assert bloodtray.feed.read(200, "<html>Sign in</html>") is .Auth
+    assert bloodtray.feed.read(200, "<fullcount>x</fullcount>") is .Auth
+    assert bloodtray.feed.read(0, "") is .Network && bloodtray.feed.read(503, FEED) is .Network
 }
 
 test "only unseen messages are fresh" {
-    let ms: Vec<gtray.feed.Message> = [
-        gtray.feed.Message { id: "1", subject: "a", from: "" }
-        gtray.feed.Message { id: "2", subject: "b", from: "" }
+    let ms: Vec<bloodtray.feed.Message> = [
+        bloodtray.feed.Message { id: "1", subject: "a", from: "" }
+        bloodtray.feed.Message { id: "2", subject: "b", from: "" }
     ]
-    assert gtray.feed.ids(ms) == ["1", "2"]
-    let new = gtray.feed.fresh(ms, ["1"])
+    assert bloodtray.feed.ids(ms) == ["1", "2"]
+    let new = bloodtray.feed.fresh(ms, ["1"])
     assert new.len() == 1 && new[0].id == "2"
-    assert gtray.feed.fresh(ms, ["2", "1"]).is_empty()
+    assert bloodtray.feed.fresh(ms, ["2", "1"]).is_empty()
 }

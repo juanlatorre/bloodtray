@@ -1,19 +1,19 @@
-/// GTray: your Gmail accounts in one native Mac app.
-namespace gtray
+/// BloodTray: your Gmail accounts in one native Mac app.
+namespace bloodtray
 
-pub const BUNDLE_ID: str = "app.gtray.blood"
+pub const BUNDLE_ID: str = "io.github.juanlatorre.bloodtray"
 
 pub fn main() {
-    provide { std.Unsafe } { provide { gtray.mac.Live, gtray.shell.Hub } {
-        let dir = gtray.shell.data_dir()
+    provide { std.Unsafe } { provide { bloodtray.mac.Live, bloodtray.shell.Hub } {
+        let dir = bloodtray.shell.data_dir()
         let _ = try std.sys.Fs.make_dir_all(dir)
-        // One GTray per data folder: a second one hands over to the first
-        let .Some(lock) = std.sys.Fs.try_lock_path(std.path.join(dir, "gtray")) ?? .None else {
-            let others = gtray.mac.Mac.running_apps(gtray.mac.Mac.running_app_cls(), gtray.mac.ns(BUNDLE_ID))
-            for i in 0..gtray.mac.Mac.count(others) { let _ = gtray.mac.Mac.activate_app(gtray.mac.Mac.at(others, i), 1) }
+        // One BloodTray per data folder: a second one hands over to the first
+        let .Some(lock) = std.sys.Fs.try_lock_path(std.path.join(dir, "bloodtray")) ?? .None else {
+            let others = bloodtray.mac.Mac.running_apps(bloodtray.mac.Mac.running_app_cls(), bloodtray.mac.ns(BUNDLE_ID))
+            for i in 0..bloodtray.mac.Mac.count(others) { let _ = bloodtray.mac.Mac.activate_app(bloodtray.mac.Mac.at(others, i), 1) }
             return
         }
-        gtray.shell.run(dir)
+        bloodtray.shell.run(dir)
         lock.release()
     } }
 }

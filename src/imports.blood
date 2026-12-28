@@ -1,7 +1,7 @@
 /// EXPERIMENT: brings a live Google session from a real Chrome profile into an account, for when
 /// Google blocks the embedded sign-in. Reads the profile's cookie store with the `sqlite3` tool and
 /// decrypts it with the key macOS keeps in the login Keychain. Cookie values are never logged.
-namespace gtray.imports
+namespace bloodtray.imports
 
 pub const CHROME: str = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 

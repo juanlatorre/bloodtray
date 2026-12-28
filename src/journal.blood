@@ -1,7 +1,7 @@
 /// Local log of the Chrome sign-in experiment, to judge how long imported sessions last: when each
 /// was imported, how many launches it survived, when it last worked and when it died. Never holds
 /// cookie values. It is a file of its own in the data folder, easy to read or delete.
-namespace gtray.journal
+namespace bloodtray.journal
 
 @derive(std.Json, Eq, Show)
 @std.Json(rename_all: "camelCase")

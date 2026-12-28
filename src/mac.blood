@@ -1,9 +1,9 @@
-/// The parts of AppKit, WebKit, Foundation and UserNotifications GTray uses.
+/// The parts of AppKit, WebKit, Foundation and UserNotifications BloodTray uses.
 ///
 /// Every object is an `Obj`; its class and memory rules are Cocoa's: what `alloc`, `new` or `copy`
 /// answers is owned and released by hand (or handed to the run loop's pool with `autorelease`),
 /// anything else is borrowed. All of it runs on the main thread.
-namespace gtray.mac
+namespace bloodtray.mac
 
 /// A non-nil Objective-C object (or class, selector or block).
 @derive(Copy, Eq)
@@ -352,7 +352,7 @@ pub extern service Mac {
 }
 
 /// What a callback from Cocoa works with.
-pub layer Live = { Mac, objc.BlockSys, objc.DarwinBlockRuntime, std.sys.Host, gtray.imports.CommonCrypto }
+pub layer Live = { Mac, objc.BlockSys, objc.DarwinBlockRuntime, std.sys.Host, bloodtray.imports.CommonCrypto }
 
 /// An autoreleased `NSString`. Text with a NUL, which Cocoa's C entry point can't take, loses it.
 pub fn ns(s: str) -> Obj needs { Mac } {
@@ -392,8 +392,8 @@ pub fn app() -> Obj needs { Mac } { Mac.shared_app(Mac.app_cls()) }
 
 /// Opens `url` in the app macOS assigns to it.
 pub fn open_external(url: str) needs { Mac } {
-    if !gtray.route.openable(url) { return }
-    if gtray.mac.url(url) is .Some(u) { let _ = Mac.open_url(Mac.workspace(Mac.workspace_cls()), u) }
+    if !bloodtray.route.openable(url) { return }
+    if bloodtray.mac.url(url) is .Some(u) { let _ = Mac.open_url(Mac.workspace(Mac.workspace_cls()), u) }
 }
 
 pub fn copy_text(s: str) needs { Mac } {

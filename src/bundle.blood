@@ -1,11 +1,11 @@
-/// Packages the app: `blood run gtray.bundle.main` builds and signs `build/GTray.app`, and with
+/// Packages the app: `blood run bloodtray.bundle.main` builds and signs `build/BloodTray.app`, and with
 /// `-- --dmg` also the disk image for a release.
 ///
-/// Signed for this Mac only unless `GTRAY_SIGN_IDENTITY` names a certificate.
-namespace gtray.bundle
+/// Signed for this Mac only unless `BLOODTRAY_SIGN_IDENTITY` names a certificate.
+namespace bloodtray.bundle
 
-const APP: str = "build/GTray.app"
-const DMG: str = "build/GTray-arm64.dmg"
+const APP: str = "build/BloodTray.app"
+const DMG: str = "build/BloodTray-arm64.dmg"
 
 /// What the build could not do.
 @derive(Eq, Show)
@@ -28,23 +28,23 @@ priv fn copy_files(source: str, target: str) needs { std.sys.Fs } fails { std.sy
 /// The app's Info.plist. The usage texts are what macOS shows when it asks for permission.
 pub fn info_plist() -> str {
     let keys = [
-        ("CFBundleIdentifier", gtray.BUNDLE_ID)
-        ("CFBundleName", "GTray")
-        ("CFBundleDisplayName", "GTray")
-        ("CFBundleExecutable", "GTray")
+        ("CFBundleIdentifier", bloodtray.BUNDLE_ID)
+        ("CFBundleName", "BloodTray")
+        ("CFBundleDisplayName", "BloodTray")
+        ("CFBundleExecutable", "BloodTray")
         ("CFBundleIconFile", "icon")
         ("CFBundlePackageType", "APPL")
         ("CFBundleInfoDictionaryVersion", "6.0")
         ("CFBundleDevelopmentRegion", "en")
-        ("CFBundleShortVersionString", gtray.shell.VERSION)
-        ("CFBundleVersion", gtray.shell.VERSION)
+        ("CFBundleShortVersionString", bloodtray.shell.VERSION)
+        ("CFBundleVersion", bloodtray.shell.VERSION)
         ("LSMinimumSystemVersion", "15.0")
         ("LSApplicationCategoryType", "public.app-category.productivity")
         ("NSPrincipalClass", "NSApplication")
-        ("NSBluetoothAlwaysUsageDescription", "GTray uses Bluetooth for security keys when signing in to Google.")
-        ("NSCameraUsageDescription", "GTray needs camera access for Google Meet video calls.")
-        ("NSMicrophoneUsageDescription", "GTray needs microphone access for Google Meet calls.")
-        ("NSDownloadsFolderUsageDescription", "GTray saves the attachments you download to your Downloads folder.")
+        ("NSBluetoothAlwaysUsageDescription", "BloodTray uses Bluetooth for security keys when signing in to Google.")
+        ("NSCameraUsageDescription", "BloodTray needs camera access for Google Meet video calls.")
+        ("NSMicrophoneUsageDescription", "BloodTray needs microphone access for Google Meet calls.")
+        ("NSDownloadsFolderUsageDescription", "BloodTray saves the attachments you download to your Downloads folder.")
     ]
     let out = "$PLIST_HEAD<dict>\n"
     for kv in keys { out.push("  <key>${kv.0}</key><string>${kv.1}</string>\n") }
@@ -69,14 +69,14 @@ priv fn build(with_dmg: bool) needs { std.sys.Fs, std.sys.Process, std.sys.Env }
     if std.sys.Fs.exists(APP)? { std.sys.Fs.remove_tree(APP)? }
     std.sys.Fs.make_dir_all("$contents/MacOS")?
     std.sys.Fs.make_dir_all("$contents/Resources")?
-    sh("blood", ["build", "--release", "gtray.main", "-o", "$contents/MacOS/GTray"])?
+    sh("blood", ["build", "--release", "bloodtray.main", "-o", "$contents/MacOS/BloodTray"])?
     copy_files("ui", "$contents/Resources/ui")?
     std.sys.Fs.copy_file("assets/icon.icns", "$contents/Resources/icon.icns")?
     std.sys.Fs.write("$contents/Info.plist", std.bytes.of_str(info_plist()))?
     std.sys.Fs.write("build/entitlements.plist", std.bytes.of_str("$PLIST_HEAD$ENTITLEMENTS"))?
     // New files are private to whoever builds; an app in /Applications is for every user
     sh("/bin/chmod", ["-R", "a+rX", APP])?
-    let identity = std.sys.Env.var("GTRAY_SIGN_IDENTITY") ?? ""
+    let identity = std.sys.Env.var("BLOODTRAY_SIGN_IDENTITY") ?? ""
     let sign: Vec<str> = ["--force", "--options", "runtime", "--entitlements", "build/entitlements.plist"]
     if !identity.is_empty() { sign.push("--timestamp") }
     for a in ["--sign", if identity.is_empty() { "-" } else { identity.clone() }, APP] { sign.push(a.clone()) }
@@ -87,9 +87,9 @@ priv fn build(with_dmg: bool) needs { std.sys.Fs, std.sys.Process, std.sys.Env }
     let stage = "build/dmg"
     if std.sys.Fs.exists(stage)? { std.sys.Fs.remove_tree(stage)? }
     std.sys.Fs.make_dir_all(stage)?
-    sh("/usr/bin/ditto", [APP, "$stage/GTray.app"])?
+    sh("/usr/bin/ditto", [APP, "$stage/BloodTray.app"])?
     std.sys.Fs.symlink("/Applications", "$stage/Applications")?
-    sh("/usr/bin/hdiutil", ["create", "-quiet", "-ov", "-volname", "GTray", "-srcfolder", stage, "-format", "UDZO", DMG])?
+    sh("/usr/bin/hdiutil", ["create", "-quiet", "-ov", "-volname", "BloodTray", "-srcfolder", stage, "-format", "UDZO", DMG])?
     if !identity.is_empty() { sh("/usr/bin/codesign", ["--force", "--timestamp", "--sign", identity, DMG])? }
 }
 
@@ -103,7 +103,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } 
         std.sys.IoError { path, .. } => "could not write or read $path"
     }
     if !problem.is_empty() {
-        std.sys.Stdio.eprintln("gtray bundle: $problem")
+        std.sys.Stdio.eprintln("bloodtray bundle: $problem")
         std.sys.Process.exit(1)
     }
     std.sys.Stdio.eprintln("built ${if with_dmg { "$APP and $DMG" } else { APP }}")

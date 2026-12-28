@@ -1,6 +1,6 @@
 /// Where a link goes: stay in the page, a tab, a window that shares the account's session, or the
 /// default browser.
-namespace gtray.route
+namespace bloodtray.route
 
 /// Google apps that open as tabs next to the inbox.
 @derive(Copy, Eq, Show)
@@ -79,7 +79,7 @@ priv fn is_google_domain(host: str) -> bool {
         && labels[n - 1].len() == 2 && is_letters(labels[n - 1])
 }
 
-/// Domains a GTray view may navigate to in place: Gmail and Google's sign-in flow, which bounces
+/// Domains a BloodTray view may navigate to in place: Gmail and Google's sign-in flow, which bounces
 /// through youtube and gstatic to sync cookies.
 pub fn is_google(url: str) -> bool {
     let .Some(host) = host_of(url) else { return false }
@@ -126,7 +126,7 @@ pub fn doc_id(url: str) -> Option<str> {
     }
 }
 
-/// Windows that must stay inside GTray because they need the account's session: Gmail's own
+/// Windows that must stay inside BloodTray because they need the account's session: Gmail's own
 /// (compose, print, show original), attachment viewers, Calendar, the Docs editors and sign-in.
 priv fn needs_session(url: str) -> bool {
     let .Some(host) = host_of(url) else { return false }

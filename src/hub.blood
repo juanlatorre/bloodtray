@@ -1,54 +1,54 @@
 /// What Cocoa calls: one delegate object for the app, its windows, web views, downloads and
 /// notifications, and the web view class with our right-click menu. Each callback only unpacks its
 /// arguments; the rest is in the other files of this namespace.
-namespace gtray.shell
+namespace bloodtray.shell
 
 /// Addresses of the callbacks below.
 pub extern service Hub {
-    @c_symbol("gtray_launched") fn launched() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
-    @c_symbol("gtray_reopen") fn reopen() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, bool) -> bool>
-    @c_symbol("gtray_yes") fn yes() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> bool>
-    @c_symbol("gtray_no") fn no() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> bool>
-    @c_symbol("gtray_quit") fn quit() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> u64>
-    @c_symbol("gtray_command") fn command() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
-    @c_symbol("gtray_should_close") fn should_close() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> bool>
-    @c_symbol("gtray_will_close") fn will_close() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
-    @c_symbol("gtray_became_key") fn became_key() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
-    @c_symbol("gtray_changed") fn changed() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
-    @c_symbol("gtray_left_fullscreen") fn left_fullscreen() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
-    @c_symbol("gtray_message") fn message() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
-    @c_symbol("gtray_value_changed") fn value_changed() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, Option<gtray.mac.Obj>, Option<gtray.mac.Obj>, Option<gtray.mac.Obj>, u64) -> ()>
-    @c_symbol("gtray_navigation") fn navigation() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
-    @c_symbol("gtray_response") fn response() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
-    @c_symbol("gtray_committed") fn committed() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, Option<gtray.mac.Obj>) -> ()>
-    @c_symbol("gtray_loaded") fn loaded() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, Option<gtray.mac.Obj>) -> ()>
-    @c_symbol("gtray_load_failed") fn load_failed() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, Option<gtray.mac.Obj>, gtray.mac.Obj) -> ()>
-    @c_symbol("gtray_process_gone") fn process_gone() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
-    @c_symbol("gtray_became_download") fn became_download() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
-    @c_symbol("gtray_open_window") fn open_window() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> Option<gtray.mac.Obj>>
-    @c_symbol("gtray_page_closed") fn page_closed() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
-    @c_symbol("gtray_js_alert") fn js_alert() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
-    @c_symbol("gtray_js_confirm") fn js_confirm() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
-    @c_symbol("gtray_js_prompt") fn js_prompt() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, Option<gtray.mac.Obj>, gtray.mac.Obj, gtray.mac.Obj) -> ()>
-    @c_symbol("gtray_open_panel") fn open_panel() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
-    @c_symbol("gtray_capture") fn capture() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, i64, gtray.mac.Obj) -> ()>
-    @c_symbol("gtray_download_name") fn download_name() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
-    @c_symbol("gtray_download_done") fn download_done() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
-    @c_symbol("gtray_download_failed") fn download_failed() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, Option<gtray.mac.Obj>) -> ()>
-    @c_symbol("gtray_present") fn present() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
-    @c_symbol("gtray_notification_click") fn notification_click() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
-    @c_symbol("gtray_will_open_menu") fn will_open_menu() -> std.ffi.CFn<fn(gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj, gtray.mac.Obj) -> ()>
+    @c_symbol("bloodtray_launched") fn launched() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
+    @c_symbol("bloodtray_reopen") fn reopen() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bool) -> bool>
+    @c_symbol("bloodtray_yes") fn yes() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> bool>
+    @c_symbol("bloodtray_no") fn no() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> bool>
+    @c_symbol("bloodtray_quit") fn quit() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> u64>
+    @c_symbol("bloodtray_command") fn command() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
+    @c_symbol("bloodtray_should_close") fn should_close() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> bool>
+    @c_symbol("bloodtray_will_close") fn will_close() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
+    @c_symbol("bloodtray_became_key") fn became_key() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
+    @c_symbol("bloodtray_changed") fn changed() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
+    @c_symbol("bloodtray_left_fullscreen") fn left_fullscreen() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
+    @c_symbol("bloodtray_message") fn message() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
+    @c_symbol("bloodtray_value_changed") fn value_changed() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, Option<bloodtray.mac.Obj>, Option<bloodtray.mac.Obj>, Option<bloodtray.mac.Obj>, u64) -> ()>
+    @c_symbol("bloodtray_navigation") fn navigation() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
+    @c_symbol("bloodtray_response") fn response() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
+    @c_symbol("bloodtray_committed") fn committed() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, Option<bloodtray.mac.Obj>) -> ()>
+    @c_symbol("bloodtray_loaded") fn loaded() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, Option<bloodtray.mac.Obj>) -> ()>
+    @c_symbol("bloodtray_load_failed") fn load_failed() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, Option<bloodtray.mac.Obj>, bloodtray.mac.Obj) -> ()>
+    @c_symbol("bloodtray_process_gone") fn process_gone() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
+    @c_symbol("bloodtray_became_download") fn became_download() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
+    @c_symbol("bloodtray_open_window") fn open_window() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> Option<bloodtray.mac.Obj>>
+    @c_symbol("bloodtray_page_closed") fn page_closed() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
+    @c_symbol("bloodtray_js_alert") fn js_alert() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
+    @c_symbol("bloodtray_js_confirm") fn js_confirm() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
+    @c_symbol("bloodtray_js_prompt") fn js_prompt() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, Option<bloodtray.mac.Obj>, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
+    @c_symbol("bloodtray_open_panel") fn open_panel() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
+    @c_symbol("bloodtray_capture") fn capture() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, i64, bloodtray.mac.Obj) -> ()>
+    @c_symbol("bloodtray_download_name") fn download_name() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
+    @c_symbol("bloodtray_download_done") fn download_done() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
+    @c_symbol("bloodtray_download_failed") fn download_failed() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, Option<bloodtray.mac.Obj>) -> ()>
+    @c_symbol("bloodtray_present") fn present() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
+    @c_symbol("bloodtray_notification_click") fn notification_click() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
+    @c_symbol("bloodtray_will_open_menu") fn will_open_menu() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
 }
 
-priv fn method(cls: gtray.mac.Obj, selector: std.ffi.CStr, code: u64, types: std.ffi.CStr) needs { gtray.mac.Mac } {
-    let _ = gtray.mac.Mac.add_method(cls, gtray.mac.Mac.sel(selector), code, types)
+priv fn method(cls: bloodtray.mac.Obj, selector: std.ffi.CStr, code: u64, types: std.ffi.CStr) needs { bloodtray.mac.Mac } {
+    let _ = bloodtray.mac.Mac.add_method(cls, bloodtray.mac.Mac.sel(selector), code, types)
 }
 
 /// Registers the delegate's class and answers the one instance, which lives as long as the app.
-pub fn new_hub() -> Option<gtray.mac.Obj> needs { gtray.mac.Mac, Hub } {
-    let .Some(cls) = gtray.mac.Mac.allocate_pair(gtray.mac.Mac.object_cls(), c"GTrayHub", 0) else { return .None }
+pub fn new_hub() -> Option<bloodtray.mac.Obj> needs { bloodtray.mac.Mac, Hub } {
+    let .Some(cls) = bloodtray.mac.Mac.allocate_pair(bloodtray.mac.Mac.object_cls(), c"BloodTrayHub", 0) else { return .None }
     for name in [c"NSApplicationDelegate", c"NSWindowDelegate", c"WKNavigationDelegate", c"WKUIDelegate", c"WKDownloadDelegate", c"WKScriptMessageHandler", c"UNUserNotificationCenterDelegate"] {
-        if gtray.mac.Mac.get_protocol(name) is .Some(p) { let _ = gtray.mac.Mac.add_protocol(cls, p) }
+        if bloodtray.mac.Mac.get_protocol(name) is .Some(p) { let _ = bloodtray.mac.Mac.add_protocol(cls, p) }
     }
     // Application
     method(cls, c"applicationDidFinishLaunching:", std.ffi.CFn.raw(Hub.launched()), c"v@:@")
@@ -56,7 +56,7 @@ pub fn new_hub() -> Option<gtray.mac.Obj> needs { gtray.mac.Mac, Hub } {
     method(cls, c"applicationShouldTerminateAfterLastWindowClosed:", std.ffi.CFn.raw(Hub.no()), c"B@:@")
     method(cls, c"applicationSupportsSecureRestorableState:", std.ffi.CFn.raw(Hub.yes()), c"B@:@")
     method(cls, c"applicationShouldTerminate:", std.ffi.CFn.raw(Hub.quit()), c"Q@:@")
-    method(cls, c"gtrayCommand:", std.ffi.CFn.raw(Hub.command()), c"v@:@")
+    method(cls, c"bloodtrayCommand:", std.ffi.CFn.raw(Hub.command()), c"v@:@")
     // Windows
     method(cls, c"windowShouldClose:", std.ffi.CFn.raw(Hub.should_close()), c"B@:@")
     method(cls, c"windowWillClose:", std.ffi.CFn.raw(Hub.will_close()), c"v@:@")
@@ -91,99 +91,99 @@ pub fn new_hub() -> Option<gtray.mac.Obj> needs { gtray.mac.Mac, Hub } {
     // Notifications
     method(cls, c"userNotificationCenter:willPresentNotification:withCompletionHandler:", std.ffi.CFn.raw(Hub.present()), c"v@:@@@?")
     method(cls, c"userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:", std.ffi.CFn.raw(Hub.notification_click()), c"v@:@@@?")
-    gtray.mac.Mac.register_pair(cls)
-    .Some(gtray.mac.Mac.new(cls))
+    bloodtray.mac.Mac.register_pair(cls)
+    .Some(bloodtray.mac.Mac.new(cls))
 }
 
 /// `WKWebView` with our right-click menu.
-pub fn new_web_class() -> Option<gtray.mac.Obj> needs { gtray.mac.Mac, Hub } {
-    let .Some(cls) = gtray.mac.Mac.allocate_pair(gtray.mac.Mac.web_cls(), c"GTrayWebView", 0) else { return .None }
+pub fn new_web_class() -> Option<bloodtray.mac.Obj> needs { bloodtray.mac.Mac, Hub } {
+    let .Some(cls) = bloodtray.mac.Mac.allocate_pair(bloodtray.mac.Mac.web_cls(), c"BloodTrayWebView", 0) else { return .None }
     method(cls, c"willOpenMenu:withEvent:", std.ffi.CFn.raw(Hub.will_open_menu()), c"v@:@@")
-    gtray.mac.Mac.register_pair(cls)
+    bloodtray.mac.Mac.register_pair(cls)
     .Some(cls)
 }
 
 // ---- application ----
 
-@c_fn("gtray_launched")
-pub fn cb_launched(this: gtray.mac.Obj, cmd: gtray.mac.Obj, note: gtray.mac.Obj) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } { on_launched() } }
+@c_fn("bloodtray_launched")
+pub fn cb_launched(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, note: bloodtray.mac.Obj) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } { on_launched() } }
 }
 
 /// A click on the Dock icon.
-@c_fn("gtray_reopen")
-pub fn cb_reopen(this: gtray.mac.Obj, cmd: gtray.mac.Obj, app: gtray.mac.Obj, has_windows: bool) -> bool {
-    provide { std.Unsafe } { provide { gtray.mac.Live } { show_window() } }
+@c_fn("bloodtray_reopen")
+pub fn cb_reopen(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, app: bloodtray.mac.Obj, has_windows: bool) -> bool {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } { show_window() } }
     false
 }
 
-@c_fn("gtray_yes")
-pub fn cb_yes(this: gtray.mac.Obj, cmd: gtray.mac.Obj, app: gtray.mac.Obj) -> bool { true }
+@c_fn("bloodtray_yes")
+pub fn cb_yes(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, app: bloodtray.mac.Obj) -> bool { true }
 
-@c_fn("gtray_no")
-pub fn cb_no(this: gtray.mac.Obj, cmd: gtray.mac.Obj, app: gtray.mac.Obj) -> bool { false }
+@c_fn("bloodtray_no")
+pub fn cb_no(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, app: bloodtray.mac.Obj) -> bool { false }
 
-@c_fn("gtray_quit")
-pub fn cb_quit(this: gtray.mac.Obj, cmd: gtray.mac.Obj, app: gtray.mac.Obj) -> u64 {
-    provide { std.Unsafe } { provide { gtray.mac.Live } { on_quit() } }
+@c_fn("bloodtray_quit")
+pub fn cb_quit(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, app: bloodtray.mac.Obj) -> u64 {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } { on_quit() } }
     1 // terminate now
 }
 
-@c_fn("gtray_command")
-pub fn cb_command(this: gtray.mac.Obj, cmd: gtray.mac.Obj, item: gtray.mac.Obj) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } {
-        if command_of(gtray.mac.Mac.tag(item)) is .Some(c) { on_command(c.0, c.1) }
+@c_fn("bloodtray_command")
+pub fn cb_command(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, item: bloodtray.mac.Obj) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } {
+        if command_of(bloodtray.mac.Mac.tag(item)) is .Some(c) { on_command(c.0, c.1) }
     } }
 }
 
 // ---- windows ----
 
-@c_fn("gtray_should_close")
-pub fn cb_should_close(this: gtray.mac.Obj, cmd: gtray.mac.Obj, window: gtray.mac.Obj) -> bool {
-    provide { std.Unsafe } { provide { gtray.mac.Live } { may_close(window) } }
+@c_fn("bloodtray_should_close")
+pub fn cb_should_close(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, window: bloodtray.mac.Obj) -> bool {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } { may_close(window) } }
 }
 
-@c_fn("gtray_will_close")
-pub fn cb_will_close(this: gtray.mac.Obj, cmd: gtray.mac.Obj, note: gtray.mac.Obj) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } {
-        let .Some(window) = gtray.mac.Mac.object_of(note) else { return }
+@c_fn("bloodtray_will_close")
+pub fn cb_will_close(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, note: bloodtray.mac.Obj) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } {
+        let .Some(window) = bloodtray.mac.Mac.object_of(note) else { return }
         if !on_settings_closing(window) { on_window_closing(window) }
     } }
 }
 
-@c_fn("gtray_became_key")
-pub fn cb_became_key(this: gtray.mac.Obj, cmd: gtray.mac.Obj, note: gtray.mac.Obj) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } {
-        if is_main(gtray.mac.Mac.object_of(note)) { poll_due(true) }
+@c_fn("bloodtray_became_key")
+pub fn cb_became_key(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, note: bloodtray.mac.Obj) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } {
+        if is_main(bloodtray.mac.Mac.object_of(note)) { poll_due(true) }
     } }
 }
 
 /// Moved, resized, or lost the keyboard.
-@c_fn("gtray_changed")
-pub fn cb_changed(this: gtray.mac.Obj, cmd: gtray.mac.Obj, note: gtray.mac.Obj) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } {
-        if is_main(gtray.mac.Mac.object_of(note)) {
+@c_fn("bloodtray_changed")
+pub fn cb_changed(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, note: bloodtray.mac.Obj) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } {
+        if is_main(bloodtray.mac.Mac.object_of(note)) {
             hide_tip()
             place_window_buttons()
         }
     } }
 }
 
-@c_fn("gtray_left_fullscreen")
-pub fn cb_left_fullscreen(this: gtray.mac.Obj, cmd: gtray.mac.Obj, note: gtray.mac.Obj) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } {
-        if is_main(gtray.mac.Mac.object_of(note)) { on_left_fullscreen() }
+@c_fn("bloodtray_left_fullscreen")
+pub fn cb_left_fullscreen(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, note: bloodtray.mac.Obj) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } {
+        if is_main(bloodtray.mac.Mac.object_of(note)) { on_left_fullscreen() }
     } }
 }
 
 // ---- pages ----
 
-@c_fn("gtray_message")
-pub fn cb_message(this: gtray.mac.Obj, cmd: gtray.mac.Obj, controller: gtray.mac.Obj, message: gtray.mac.Obj) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } {
-        let .Some(web) = gtray.mac.Mac.web_of(message) else { return }
-        let .Some(body) = gtray.mac.js_text(.Some(gtray.mac.Mac.body(message))) else { return }
-        if gtray.mac.text(.Some(gtray.mac.Mac.name(message))) == "gtray" {
+@c_fn("bloodtray_message")
+pub fn cb_message(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, controller: bloodtray.mac.Obj, message: bloodtray.mac.Obj) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } {
+        let .Some(web) = bloodtray.mac.Mac.web_of(message) else { return }
+        let .Some(body) = bloodtray.mac.js_text(.Some(bloodtray.mac.Mac.body(message))) else { return }
+        if bloodtray.mac.text(.Some(bloodtray.mac.Mac.name(message))) == "bloodtray" {
             let ask = std.json.decode<Ask>(body) catch { std.json.Bad { .. } => return }
             on_ask(web, ask)
         } else {
@@ -193,9 +193,9 @@ pub fn cb_message(this: gtray.mac.Obj, cmd: gtray.mac.Obj, controller: gtray.mac
     } }
 }
 
-@c_fn("gtray_value_changed")
-pub fn cb_value_changed(this: gtray.mac.Obj, cmd: gtray.mac.Obj, path: Option<gtray.mac.Obj>, web: Option<gtray.mac.Obj>, change: Option<gtray.mac.Obj>, context: u64) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } {
+@c_fn("bloodtray_value_changed")
+pub fn cb_value_changed(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, path: Option<bloodtray.mac.Obj>, web: Option<bloodtray.mac.Obj>, change: Option<bloodtray.mac.Obj>, context: u64) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } {
         if is_main(web) {
             // Light or dark: Cocoa lays the title bar out again, now or right after this
             place_window_buttons()
@@ -204,140 +204,140 @@ pub fn cb_value_changed(this: gtray.mac.Obj, cmd: gtray.mac.Obj, path: Option<gt
     } }
 }
 
-@c_fn("gtray_navigation")
-pub fn cb_navigation(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj, action: gtray.mac.Obj, block: gtray.mac.Obj) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } {
-        let reply = gtray.mac.keep_block(block)
+@c_fn("bloodtray_navigation")
+pub fn cb_navigation(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, web: bloodtray.mac.Obj, action: bloodtray.mac.Obj, block: bloodtray.mac.Obj) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } {
+        let reply = bloodtray.mac.keep_block(block)
         reply.send(.Int(decide_navigation(web, action)))
     } }
 }
 
-@c_fn("gtray_response")
-pub fn cb_response(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj, response: gtray.mac.Obj, block: gtray.mac.Obj) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } {
-        let reply = gtray.mac.keep_block(block)
+@c_fn("bloodtray_response")
+pub fn cb_response(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, web: bloodtray.mac.Obj, response: bloodtray.mac.Obj, block: bloodtray.mac.Obj) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } {
+        let reply = bloodtray.mac.keep_block(block)
         reply.send(.Int(decide_response(response)))
     } }
 }
 
-@c_fn("gtray_committed")
-pub fn cb_committed(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj, navigation: Option<gtray.mac.Obj>) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } { on_committed(web) } }
+@c_fn("bloodtray_committed")
+pub fn cb_committed(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, web: bloodtray.mac.Obj, navigation: Option<bloodtray.mac.Obj>) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } { on_committed(web) } }
 }
 
-@c_fn("gtray_loaded")
-pub fn cb_loaded(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj, navigation: Option<gtray.mac.Obj>) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } { on_loaded(web) } }
+@c_fn("bloodtray_loaded")
+pub fn cb_loaded(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, web: bloodtray.mac.Obj, navigation: Option<bloodtray.mac.Obj>) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } { on_loaded(web) } }
 }
 
-@c_fn("gtray_load_failed")
-pub fn cb_load_failed(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj, navigation: Option<gtray.mac.Obj>, error: gtray.mac.Obj) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } { on_load_failed(web) } }
+@c_fn("bloodtray_load_failed")
+pub fn cb_load_failed(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, web: bloodtray.mac.Obj, navigation: Option<bloodtray.mac.Obj>, error: bloodtray.mac.Obj) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } { on_load_failed(web) } }
 }
 
-@c_fn("gtray_process_gone")
-pub fn cb_process_gone(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } { on_process_gone(web) } }
+@c_fn("bloodtray_process_gone")
+pub fn cb_process_gone(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, web: bloodtray.mac.Obj) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } { on_process_gone(web) } }
 }
 
-@c_fn("gtray_became_download")
-pub fn cb_became_download(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj, source: gtray.mac.Obj, item: gtray.mac.Obj) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } { on_download_start(web, item) } }
+@c_fn("bloodtray_became_download")
+pub fn cb_became_download(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, web: bloodtray.mac.Obj, source: bloodtray.mac.Obj, item: bloodtray.mac.Obj) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } { on_download_start(web, item) } }
 }
 
-@c_fn("gtray_open_window")
-pub fn cb_open_window(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj, conf: gtray.mac.Obj, action: gtray.mac.Obj, features: gtray.mac.Obj) -> Option<gtray.mac.Obj> {
-    provide { std.Unsafe } { provide { gtray.mac.Live } { on_open_window(web, conf, action) } }
+@c_fn("bloodtray_open_window")
+pub fn cb_open_window(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, web: bloodtray.mac.Obj, conf: bloodtray.mac.Obj, action: bloodtray.mac.Obj, features: bloodtray.mac.Obj) -> Option<bloodtray.mac.Obj> {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } { on_open_window(web, conf, action) } }
 }
 
 /// `window.close()`.
-@c_fn("gtray_page_closed")
-pub fn cb_page_closed(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } {
-        if gtray.mac.Mac.window(web) is .Some(window) { after(0.0, .CloseWindow(window)) }
+@c_fn("bloodtray_page_closed")
+pub fn cb_page_closed(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, web: bloodtray.mac.Obj) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } {
+        if bloodtray.mac.Mac.window(web) is .Some(window) { after(0.0, .CloseWindow(window)) }
     } }
 }
 
-@c_fn("gtray_js_alert")
-pub fn cb_js_alert(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj, message: gtray.mac.Obj, frame: gtray.mac.Obj, block: gtray.mac.Obj) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } { on_js_dialog(web, .Alert, gtray.mac.text(.Some(message)), "", block) } }
+@c_fn("bloodtray_js_alert")
+pub fn cb_js_alert(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, web: bloodtray.mac.Obj, message: bloodtray.mac.Obj, frame: bloodtray.mac.Obj, block: bloodtray.mac.Obj) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } { on_js_dialog(web, .Alert, bloodtray.mac.text(.Some(message)), "", block) } }
 }
 
-@c_fn("gtray_js_confirm")
-pub fn cb_js_confirm(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj, message: gtray.mac.Obj, frame: gtray.mac.Obj, block: gtray.mac.Obj) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } { on_js_dialog(web, .Confirm, gtray.mac.text(.Some(message)), "", block) } }
+@c_fn("bloodtray_js_confirm")
+pub fn cb_js_confirm(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, web: bloodtray.mac.Obj, message: bloodtray.mac.Obj, frame: bloodtray.mac.Obj, block: bloodtray.mac.Obj) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } { on_js_dialog(web, .Confirm, bloodtray.mac.text(.Some(message)), "", block) } }
 }
 
-@c_fn("gtray_js_prompt")
-pub fn cb_js_prompt(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj, message: gtray.mac.Obj, preset: Option<gtray.mac.Obj>, frame: gtray.mac.Obj, block: gtray.mac.Obj) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } { on_js_dialog(web, .Prompt, gtray.mac.text(.Some(message)), gtray.mac.text(preset), block) } }
+@c_fn("bloodtray_js_prompt")
+pub fn cb_js_prompt(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, web: bloodtray.mac.Obj, message: bloodtray.mac.Obj, preset: Option<bloodtray.mac.Obj>, frame: bloodtray.mac.Obj, block: bloodtray.mac.Obj) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } { on_js_dialog(web, .Prompt, bloodtray.mac.text(.Some(message)), bloodtray.mac.text(preset), block) } }
 }
 
-@c_fn("gtray_open_panel")
-pub fn cb_open_panel(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj, parameters: gtray.mac.Obj, frame: gtray.mac.Obj, block: gtray.mac.Obj) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } { on_open_panel(web, parameters, block) } }
+@c_fn("bloodtray_open_panel")
+pub fn cb_open_panel(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, web: bloodtray.mac.Obj, parameters: bloodtray.mac.Obj, frame: bloodtray.mac.Obj, block: bloodtray.mac.Obj) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } { on_open_panel(web, parameters, block) } }
 }
 
 /// Camera and microphone for Google pages (Meet). macOS still asks for the app, once.
-@c_fn("gtray_capture")
-pub fn cb_capture(this: gtray.mac.Obj, cmd: gtray.mac.Obj, web: gtray.mac.Obj, origin: gtray.mac.Obj, frame: gtray.mac.Obj, kind: i64, block: gtray.mac.Obj) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } {
-        let reply = gtray.mac.keep_block(block)
-        let host = gtray.mac.text(gtray.mac.Mac.host(origin))
-        reply.send(.Int(if gtray.route.is_google("https://$host/") { 1 } else { 2 })) // grant, deny
+@c_fn("bloodtray_capture")
+pub fn cb_capture(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, web: bloodtray.mac.Obj, origin: bloodtray.mac.Obj, frame: bloodtray.mac.Obj, kind: i64, block: bloodtray.mac.Obj) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } {
+        let reply = bloodtray.mac.keep_block(block)
+        let host = bloodtray.mac.text(bloodtray.mac.Mac.host(origin))
+        reply.send(.Int(if bloodtray.route.is_google("https://$host/") { 1 } else { 2 })) // grant, deny
     } }
 }
 
 // ---- downloads ----
 
-@c_fn("gtray_download_name")
-pub fn cb_download_name(this: gtray.mac.Obj, cmd: gtray.mac.Obj, item: gtray.mac.Obj, response: gtray.mac.Obj, suggested: gtray.mac.Obj, block: gtray.mac.Obj) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } {
-        let reply = gtray.mac.keep_block(block)
-        let url: Option<gtray.mac.Obj> = match on_download_name(item, gtray.mac.text(.Some(suggested))) {
-            .Some(path) => .Some(gtray.mac.Mac.file_url(gtray.mac.Mac.url_cls(), gtray.mac.ns(path)))
+@c_fn("bloodtray_download_name")
+pub fn cb_download_name(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, item: bloodtray.mac.Obj, response: bloodtray.mac.Obj, suggested: bloodtray.mac.Obj, block: bloodtray.mac.Obj) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } {
+        let reply = bloodtray.mac.keep_block(block)
+        let url: Option<bloodtray.mac.Obj> = match on_download_name(item, bloodtray.mac.text(.Some(suggested))) {
+            .Some(path) => .Some(bloodtray.mac.Mac.file_url(bloodtray.mac.Mac.url_cls(), bloodtray.mac.ns(path)))
             .None => .None
         }
         reply.send(.Object(url))
     } }
 }
 
-@c_fn("gtray_download_done")
-pub fn cb_download_done(this: gtray.mac.Obj, cmd: gtray.mac.Obj, item: gtray.mac.Obj) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } { on_download_end(item, true) } }
+@c_fn("bloodtray_download_done")
+pub fn cb_download_done(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, item: bloodtray.mac.Obj) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } { on_download_end(item, true) } }
 }
 
-@c_fn("gtray_download_failed")
-pub fn cb_download_failed(this: gtray.mac.Obj, cmd: gtray.mac.Obj, item: gtray.mac.Obj, error: gtray.mac.Obj, resume_data: Option<gtray.mac.Obj>) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } { on_download_end(item, false) } }
+@c_fn("bloodtray_download_failed")
+pub fn cb_download_failed(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, item: bloodtray.mac.Obj, error: bloodtray.mac.Obj, resume_data: Option<bloodtray.mac.Obj>) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } { on_download_end(item, false) } }
 }
 
 // ---- notifications ----
 
 /// Shows notifications also while the app is in front.
-@c_fn("gtray_present")
-pub fn cb_present(this: gtray.mac.Obj, cmd: gtray.mac.Obj, center: gtray.mac.Obj, note: gtray.mac.Obj, block: gtray.mac.Obj) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } {
-        let reply = gtray.mac.keep_block(block)
+@c_fn("bloodtray_present")
+pub fn cb_present(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, center: bloodtray.mac.Obj, note: bloodtray.mac.Obj, block: bloodtray.mac.Obj) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } {
+        let reply = bloodtray.mac.keep_block(block)
         reply.send(.Bits(2 | 8 | 16)) // sound, list, banner
     } }
 }
 
-@c_fn("gtray_notification_click")
-pub fn cb_notification_click(this: gtray.mac.Obj, cmd: gtray.mac.Obj, center: gtray.mac.Obj, response: gtray.mac.Obj, block: gtray.mac.Obj) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } {
-        let reply = gtray.mac.keep_block(block)
-        let content = gtray.mac.Mac.un_content(gtray.mac.Mac.request_of(gtray.mac.Mac.un_notification(response)))
-        on_notification_click(gtray.mac.Mac.user_info(content))
+@c_fn("bloodtray_notification_click")
+pub fn cb_notification_click(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, center: bloodtray.mac.Obj, response: bloodtray.mac.Obj, block: bloodtray.mac.Obj) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } {
+        let reply = bloodtray.mac.keep_block(block)
+        let content = bloodtray.mac.Mac.un_content(bloodtray.mac.Mac.request_of(bloodtray.mac.Mac.un_notification(response)))
+        on_notification_click(bloodtray.mac.Mac.user_info(content))
         reply.send(.Done)
     } }
 }
 
-@c_fn("gtray_will_open_menu")
-pub fn cb_will_open_menu(this: gtray.mac.Obj, cmd: gtray.mac.Obj, menu: gtray.mac.Obj, event: gtray.mac.Obj) {
-    provide { std.Unsafe } { provide { gtray.mac.Live } {
+@c_fn("bloodtray_will_open_menu")
+pub fn cb_will_open_menu(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, menu: bloodtray.mac.Obj, event: bloodtray.mac.Obj) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } {
         let cls = look() { w => w.web_class }
-        gtray.mac.Mac.super_will_open(this, cls, menu, event)
+        bloodtray.mac.Mac.super_will_open(this, cls, menu, event)
         on_context_menu(this, menu)
     } }
 }

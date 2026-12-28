@@ -1,14 +1,14 @@
-// How GTray's own pages talk to the app: requests go out through one WebKit message handler, and
-// the app calls window.gtray(name, value) to push state. Loaded before each page's script.
+// How BloodTray's own pages talk to the app: requests go out through one WebKit message handler, and
+// the app calls window.bloodtray(name, value) to push state. Loaded before each page's script.
 ;(() => {
   const post = (op, args = {}) =>
-    window.webkit?.messageHandlers.gtray.postMessage(JSON.stringify({ op, ...args }))
+    window.webkit?.messageHandlers.bloodtray.postMessage(JSON.stringify({ op, ...args }))
   const listeners = {}
   const on = (name) => (callback) => {
     listeners[name] = callback
     post('ready', { text: name }) // the app answers with the current state
   }
-  window.gtray = (name, value) => listeners[name]?.(value)
+  window.bloodtray = (name, value) => listeners[name]?.(value)
 
   // Sidebar and top row (index.html)
   window.tray = {

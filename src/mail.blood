@@ -1,5 +1,5 @@
 /// New mail: reading the feeds, announcing what arrived, and the update check that shares the code.
-namespace gtray.shell
+namespace bloodtray.shell
 
 /// How WebKit starts its user agent, on every Mac.
 const WEBKIT: str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)"
@@ -10,58 +10,58 @@ pub enum Fetch { Poll { serial: u64, turn: u64 }, Validation, Update { is_manual
 
 /// GETs `url` with the cookies in `cookies` (an `NSArray`) and nothing else: no cache, no
 /// identifiers. Answers on the main thread; status 0 is a network error.
-priv fn fetch(url: str, cookies: Option<gtray.mac.Obj>, what: Fetch) needs { gtray.mac.Live, std.Unsafe } {
-    let .Some(u) = gtray.mac.url(url) else {
+priv fn fetch(url: str, cookies: Option<bloodtray.mac.Obj>, what: Fetch) needs { bloodtray.mac.Live, std.Unsafe } {
+    let .Some(u) = bloodtray.mac.url(url) else {
         on_fetched(what, 0, "")
         return
     }
-    let conf = gtray.mac.Mac.ephemeral(gtray.mac.Mac.session_conf_cls())
-    gtray.mac.Mac.set_request_timeout(conf, 30.0)
-    if cookies is .Some(all) && gtray.mac.Mac.cookie_storage(conf) is .Some(storage) {
-        for i in 0..gtray.mac.Mac.count(all) { gtray.mac.Mac.storage_set(storage, gtray.mac.Mac.at(all, i)) }
+    let conf = bloodtray.mac.Mac.ephemeral(bloodtray.mac.Mac.session_conf_cls())
+    bloodtray.mac.Mac.set_request_timeout(conf, 30.0)
+    if cookies is .Some(all) && bloodtray.mac.Mac.cookie_storage(conf) is .Some(storage) {
+        for i in 0..bloodtray.mac.Mac.count(all) { bloodtray.mac.Mac.storage_set(storage, bloodtray.mac.Mac.at(all, i)) }
     }
-    let queue = gtray.mac.Mac.main_queue(gtray.mac.Mac.queue_cls())
-    let session = gtray.mac.Mac.session(gtray.mac.Mac.session_cls(), conf, .None, .Some(queue))
-    let request = gtray.mac.Mac.request(gtray.mac.Mac.mutable_request_cls(), u)
-    gtray.mac.Mac.set_cache_policy(request, 1) // ignore local caches
+    let queue = bloodtray.mac.Mac.main_queue(bloodtray.mac.Mac.queue_cls())
+    let session = bloodtray.mac.Mac.session(bloodtray.mac.Mac.session_cls(), conf, .None, .Some(queue))
+    let request = bloodtray.mac.Mac.request(bloodtray.mac.Mac.mutable_request_cls(), u)
+    bloodtray.mac.Mac.set_cache_policy(request, 1) // ignore local caches
     // With a session goes the browser it belongs to
-    if cookies is .Some(_) { gtray.mac.Mac.set_header(request, gtray.mac.ns("$WEBKIT ${look() { w => w.agent.clone() }}"), gtray.mac.ns("User-Agent")) }
-    let block = gtray.mac.Mac.response_block() { data, response, error =>
+    if cookies is .Some(_) { bloodtray.mac.Mac.set_header(request, bloodtray.mac.ns("$WEBKIT ${look() { w => w.agent.clone() }}"), bloodtray.mac.ns("User-Agent")) }
+    let block = bloodtray.mac.Mac.response_block() { data, response, error =>
         let status: i64 = 0
         let body = ""
         if error is .None && response is .Some(r) {
-            status = gtray.mac.Mac.status_code(r)
+            status = bloodtray.mac.Mac.status_code(r)
             if data is .Some(d) {
-                if gtray.mac.Mac.init_data(gtray.mac.Mac.alloc(gtray.mac.Mac.string_cls()), d, 4) is .Some(s) {
-                    body = gtray.mac.text(.Some(gtray.mac.Mac.autorelease(s)))
+                if bloodtray.mac.Mac.init_data(bloodtray.mac.Mac.alloc(bloodtray.mac.Mac.string_cls()), d, 4) is .Some(s) {
+                    body = bloodtray.mac.text(.Some(bloodtray.mac.Mac.autorelease(s)))
                 }
             }
         }
         on_fetched(what, status, body)
     }
     defer objc.once_block_release(move block)
-    gtray.mac.Mac.resume(gtray.mac.Mac.data_task(session, request, block))
-    gtray.mac.Mac.finish_tasks(session)
+    bloodtray.mac.Mac.resume(bloodtray.mac.Mac.data_task(session, request, block))
+    bloodtray.mac.Mac.finish_tasks(session)
 }
 
-priv fn on_fetched(what: Fetch, status: i64, body: str) needs { gtray.mac.Live, std.Unsafe } {
+priv fn on_fetched(what: Fetch, status: i64, body: str) needs { bloodtray.mac.Live, std.Unsafe } {
     match what {
-        .Poll { serial, turn } => on_feed(serial, turn, gtray.feed.read(status, body))
-        .Validation => on_validated(gtray.feed.read(status, body))
-        .Update(is_manual) => on_version(is_manual, gtray.updates.read(status, body))
+        .Poll { serial, turn } => on_feed(serial, turn, bloodtray.feed.read(status, body))
+        .Validation => on_validated(bloodtray.feed.read(status, body))
+        .Update(is_manual) => on_version(is_manual, bloodtray.updates.read(status, body))
     }
 }
 
 /// The feed's address, which development can point at a local server.
-priv fn feed_url() -> str needs { std.sys.Env } { std.sys.Env.var("GTRAY_FEED_URL") ?? gtray.feed.URL }
+priv fn feed_url() -> str needs { std.sys.Env } { std.sys.Env.var("BLOODTRAY_FEED_URL") ?? bloodtray.feed.URL }
 
 /// Reads the feed of every account that is due, or of all with `force`.
-pub fn poll_due(force: bool) needs { gtray.mac.Live, std.Unsafe } {
+pub fn poll_due(force: bool) needs { bloodtray.mac.Live, std.Unsafe } {
     let now = now_ms()
     for serial in look({ w => w.app.due(now, force) }) { poll(serial) }
 }
 
-pub fn poll(serial: u64) needs { gtray.mac.Live, std.Unsafe } {
+pub fn poll(serial: u64) needs { bloodtray.mac.Live, std.Unsafe } {
     let .Some(data) = store_of(serial) else { return }
     let now = now_ms()
     let turn = edit() { w =>
@@ -70,12 +70,12 @@ pub fn poll(serial: u64) needs { gtray.mac.Live, std.Unsafe } {
             .None => 0
         }
     }
-    let block = gtray.mac.Mac.value_block() { cookies => fetch(feed_url(), .Some(cookies), .Poll { serial, turn }) }
+    let block = bloodtray.mac.Mac.value_block() { cookies => fetch(feed_url(), .Some(cookies), .Poll { serial, turn }) }
     defer objc.once_block_release(move block)
-    gtray.mac.Mac.all_cookies(gtray.mac.Mac.cookie_store(data), block)
+    bloodtray.mac.Mac.all_cookies(bloodtray.mac.Mac.cookie_store(data), block)
 }
 
-priv fn on_feed(serial: u64, turn: u64, result: gtray.feed.Result) needs { gtray.mac.Live, std.Unsafe } {
+priv fn on_feed(serial: u64, turn: u64, result: bloodtray.feed.Result) needs { bloodtray.mac.Live, std.Unsafe } {
     // The account may be gone by now
     let applied = edit() { w =>
         match w.app.index(serial) {
@@ -83,13 +83,13 @@ priv fn on_feed(serial: u64, turn: u64, result: gtray.feed.Result) needs { gtray
                 let change = w.app.apply_feed(i, turn, result)
                 Option.Some((change, w.app.config.accounts[i].clone(), w.app.dir.clone()))
             }
-            .None => Option<(gtray.state.Change, gtray.config.Account, str)>.None
+            .None => Option<(bloodtray.state.Change, bloodtray.config.Account, str)>.None
         }
     }
     let .Some((change, account, dir)) = applied else { return }
     if change.saved { save() }
     if change.alive is .Some(is_alive) {
-        if is_alive { gtray.journal.alive(dir, account.id) } else { gtray.journal.died(dir, account.id) }
+        if is_alive { bloodtray.journal.alive(dir, account.id) } else { bloodtray.journal.died(dir, account.id) }
     }
     if change.shown { refresh() }
     announce(account, change.fresh)
@@ -98,7 +98,7 @@ priv fn on_feed(serial: u64, turn: u64, result: gtray.feed.Result) needs { gtray
 /// A burst (first mail after a weekend, a busy list) becomes one notification.
 const MAX_NOTIFICATIONS: u64 = 3
 
-priv fn announce(account: gtray.config.Account, fresh: Vec<gtray.feed.Message>) needs { gtray.mac.Mac } {
+priv fn announce(account: bloodtray.config.Account, fresh: Vec<bloodtray.feed.Message>) needs { bloodtray.mac.Mac } {
     let label = account.label()
     if fresh.len() > MAX_NOTIFICATIONS {
         notify(label, "", "${fresh.len()} new emails", account.id, "")
@@ -112,66 +112,66 @@ priv fn announce(account: gtray.config.Account, fresh: Vec<gtray.feed.Message>) 
 }
 
 /// The notification center exists only for an app bundle, not for a bare binary.
-priv fn center() -> Option<gtray.mac.Obj> needs { gtray.mac.Mac } {
-    if gtray.mac.Mac.bundle_id(gtray.mac.Mac.main_bundle(gtray.mac.Mac.bundle_cls())) is .None { return .None }
-    .Some(gtray.mac.Mac.un_center(gtray.mac.Mac.un_center_cls()))
+priv fn center() -> Option<bloodtray.mac.Obj> needs { bloodtray.mac.Mac } {
+    if bloodtray.mac.Mac.bundle_id(bloodtray.mac.Mac.main_bundle(bloodtray.mac.Mac.bundle_cls())) is .None { return .None }
+    .Some(bloodtray.mac.Mac.un_center(bloodtray.mac.Mac.un_center_cls()))
 }
 
 /// Receives clicks on notifications, also the one that launched the app.
-pub fn watch_notifications() needs { gtray.mac.Mac } {
-    if center() is .Some(c) { gtray.mac.Mac.set_delegate(c, .Some(look() { w => w.hub })) }
+pub fn watch_notifications() needs { bloodtray.mac.Mac } {
+    if center() is .Some(c) { bloodtray.mac.Mac.set_delegate(c, .Some(look() { w => w.hub })) }
 }
 
 /// Asks macOS for permission. It prompts only the first time.
-pub fn authorize_notifications() needs { gtray.mac.Live, std.Unsafe } {
+pub fn authorize_notifications() needs { bloodtray.mac.Live, std.Unsafe } {
     let .Some(c) = center() else { return }
-    let block = gtray.mac.Mac.grant_block() { _, _ => }
+    let block = bloodtray.mac.Mac.grant_block() { _, _ => }
     defer objc.once_block_release(move block)
-    gtray.mac.Mac.un_authorize(c, 2 | 4, block) // sound and alert
+    bloodtray.mac.Mac.un_authorize(c, 2 | 4, block) // sound and alert
 }
 
 /// Shows a notification. Clicking it opens `link` in the account named by `id`, when there is one.
-pub fn notify(title: str, subtitle: str, body: str, id: str, link: str) needs { gtray.mac.Mac } {
+pub fn notify(title: str, subtitle: str, body: str, id: str, link: str) needs { bloodtray.mac.Mac } {
     let .Some(c) = center() else { return }
-    let content = gtray.mac.Mac.autorelease(gtray.mac.Mac.new(gtray.mac.Mac.un_content_cls()))
-    gtray.mac.Mac.set_title(content, gtray.mac.ns(title))
-    gtray.mac.Mac.set_subtitle(content, gtray.mac.ns(subtitle))
-    gtray.mac.Mac.set_body(content, gtray.mac.ns(body))
-    let info = gtray.mac.Mac.dictionary(gtray.mac.Mac.dict_cls())
-    gtray.mac.Mac.put(info, gtray.mac.ns(id), gtray.mac.ns("account"))
-    gtray.mac.Mac.put(info, gtray.mac.ns(link), gtray.mac.ns("link"))
-    gtray.mac.Mac.set_user_info(content, info)
-    let request = gtray.mac.Mac.un_request(gtray.mac.Mac.un_request_cls(), gtray.mac.ns(new_id()), content, .None)
-    gtray.mac.Mac.un_add(c, request, .None)
+    let content = bloodtray.mac.Mac.autorelease(bloodtray.mac.Mac.new(bloodtray.mac.Mac.un_content_cls()))
+    bloodtray.mac.Mac.set_title(content, bloodtray.mac.ns(title))
+    bloodtray.mac.Mac.set_subtitle(content, bloodtray.mac.ns(subtitle))
+    bloodtray.mac.Mac.set_body(content, bloodtray.mac.ns(body))
+    let info = bloodtray.mac.Mac.dictionary(bloodtray.mac.Mac.dict_cls())
+    bloodtray.mac.Mac.put(info, bloodtray.mac.ns(id), bloodtray.mac.ns("account"))
+    bloodtray.mac.Mac.put(info, bloodtray.mac.ns(link), bloodtray.mac.ns("link"))
+    bloodtray.mac.Mac.set_user_info(content, info)
+    let request = bloodtray.mac.Mac.un_request(bloodtray.mac.Mac.un_request_cls(), bloodtray.mac.ns(new_id()), content, .None)
+    bloodtray.mac.Mac.un_add(c, request, .None)
 }
 
 /// A notification was clicked.
-pub fn on_notification_click(info: gtray.mac.Obj) needs { gtray.mac.Live, std.Unsafe } {
+pub fn on_notification_click(info: bloodtray.mac.Obj) needs { bloodtray.mac.Live, std.Unsafe } {
     show_window()
-    let id = gtray.mac.text(gtray.mac.Mac.lookup(info, gtray.mac.ns("account")))
-    let link = gtray.mac.text(gtray.mac.Mac.lookup(info, gtray.mac.ns("link")))
+    let id = bloodtray.mac.text(bloodtray.mac.Mac.lookup(info, bloodtray.mac.ns("account")))
+    let link = bloodtray.mac.text(bloodtray.mac.Mac.lookup(info, bloodtray.mac.ns("link")))
     let .Some(serial) = serial_of(id) else { return }
     select_account(serial)
-    select_tab(gtray.tabs.INBOX)
-    if gtray.route.is_google(link) && inbox_view(serial) is .Some(web) { load(web, link) }
+    select_tab(bloodtray.tabs.INBOX)
+    if bloodtray.route.is_google(link) && inbox_view(serial) is .Some(web) { load(web, link) }
 }
 
 // ---- updates ----
 
-/// Asks gtray.app for the latest version. A manual check always reports what it found.
-pub fn check_updates(is_manual: bool) needs { gtray.mac.Live, std.Unsafe } {
-    fetch(std.sys.Env.var("GTRAY_UPDATE_URL") ?? gtray.updates.VERSION_URL, .None, .Update(is_manual))
+/// Asks GitHub for the latest version. A manual check always reports what it found.
+pub fn check_updates(is_manual: bool) needs { bloodtray.mac.Live, std.Unsafe } {
+    fetch(std.sys.Env.var("BLOODTRAY_UPDATE_URL") ?? bloodtray.updates.VERSION_URL, .None, .Update(is_manual))
 }
 
-priv fn on_version(is_manual: bool, latest: Option<str>) needs { gtray.mac.Live, std.Unsafe } {
+priv fn on_version(is_manual: bool, latest: Option<str>) needs { bloodtray.mac.Live, std.Unsafe } {
     let .Some(version) = latest else {
         if is_manual {
-            tell_person(.Warning, "Could not check for updates", "gtray.app is unreachable. Check your connection and try again.")
+            tell_person(.Warning, "Could not check for updates", "The latest release could not be read from GitHub. Check your connection and try again.")
         }
         return
     }
-    if !gtray.updates.is_newer(version, VERSION) {
-        if is_manual { tell_person(.Info, "You're up to date", "GTray $VERSION is the latest version.") }
+    if !bloodtray.updates.is_newer(version, VERSION) {
+        if is_manual { tell_person(.Info, "You're up to date", "BloodTray $VERSION is the latest version.") }
         return
     }
     edit() { w =>
@@ -183,6 +183,6 @@ priv fn on_version(is_manual: bool, latest: Option<str>) needs { gtray.mac.Live,
     if is_manual { show_update(version) }
 }
 
-pub fn show_update(version: str) needs { gtray.mac.Live, std.Unsafe } {
-    ask(.Info, "GTray $version is available", "You have $VERSION. The download replaces the app in /Applications; your accounts and sessions are kept.", ["Download", "Release Notes", "Later"], .Update)
+pub fn show_update(version: str) needs { bloodtray.mac.Live, std.Unsafe } {
+    ask(.Info, "BloodTray $version is available", "You have $VERSION. The download replaces the app in /Applications; your accounts and sessions are kept.", ["Download", "Release Notes", "Later"], .Update)
 }

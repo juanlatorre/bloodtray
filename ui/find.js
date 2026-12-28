@@ -2,10 +2,10 @@
 // selected, so this one collects the visible text, matches it, and paints with the CSS Custom
 // Highlight API (which changes nothing in the page). Runs in the app's own script world.
 // step: 0 starts a search, 1 and -1 move; an empty query clears it.
-globalThis.gtrayFind = (query, step) => {
-  const ALL = 'gtray-find'
-  const ACTIVE = 'gtray-find-active'
-  const state = (globalThis.gtrayFindState ??= { at: null, styled: false })
+globalThis.bloodtrayFind = (query, step) => {
+  const ALL = 'bloodtray-find'
+  const ACTIVE = 'bloodtray-find-active'
+  const state = (globalThis.bloodtrayFindState ??= { at: null, styled: false })
   if (!query || !document.body) {
     CSS.highlights.delete(ALL)
     CSS.highlights.delete(ACTIVE)

@@ -4,16 +4,16 @@
 ///
 /// The account's own data is replaced only after the imported cookies authenticated against the
 /// feed on their own, so a failure anywhere never costs a working session.
-namespace gtray.shell
+namespace bloodtray.shell
 
 pub struct Import {
     pub serial: u64
     /// The Chrome process.
-    pub task: gtray.mac.Obj
+    pub task: bloodtray.mac.Obj
     /// Temporary folder with the profile.
     pub dir: str
     pub is_cancelled: bool = false
-    pub jar: Option<gtray.imports.Jar> = .None
+    pub jar: Option<bloodtray.imports.Jar> = .None
     pub email: str = ""
     pub unread: u64 = 0
     /// Cookies still being stored.
@@ -21,7 +21,7 @@ pub struct Import {
 }
 
 /// Changes the import under way, if there is one, and answers what `f` does.
-priv fn edit_import<R>(f: (mut Import) -> R from { f }) -> Option<R> needs { gtray.mac.Mac } {
+priv fn edit_import<R>(f: (mut Import) -> R from { f }) -> Option<R> needs { bloodtray.mac.Mac } {
     edit() { w =>
         match std.mem.replace(mut w.importing, .None) {
             .Some(i) => {
@@ -35,20 +35,20 @@ priv fn edit_import<R>(f: (mut Import) -> R from { f }) -> Option<R> needs { gtr
     }
 }
 
-pub fn offer_chrome(serial: u64) needs { gtray.mac.Live, std.Unsafe } {
-    ask(.Info, "Google blocked sign-in inside GTray", "Google blocks signing in from embedded apps (\"This browser or app may not be secure\"). GTray can open a fresh Google Chrome window for you to sign in there, then bring that session in. This is experimental.", ["Sign in with Chrome…", "Not now"], .OfferImport(serial))
+pub fn offer_chrome(serial: u64) needs { bloodtray.mac.Live, std.Unsafe } {
+    ask(.Info, "Google blocked sign-in inside BloodTray", "Google blocks signing in from embedded apps (\"This browser or app may not be secure\"). BloodTray can open a fresh Google Chrome window for you to sign in there, then bring that session in. This is experimental.", ["Sign in with Chrome…", "Not now"], .OfferImport(serial))
 }
 
-pub fn start_import(serial: u64) needs { gtray.mac.Live, std.Unsafe } {
+pub fn start_import(serial: u64) needs { bloodtray.mac.Live, std.Unsafe } {
     if look({ w => w.importing is .Some(_) || w.app.index(serial) is .None }) {
         show_window()
         return
     }
-    if !(std.sys.Fs.exists(gtray.imports.CHROME) ?? false) {
+    if !(std.sys.Fs.exists(bloodtray.imports.CHROME) ?? false) {
         tell_person(.Error, "Google Chrome is required", "This experiment signs in through a fresh Google Chrome window, but Chrome was not found in /Applications.")
         return
     }
-    let dir = std.path.join(std.sys.Env.var("TMPDIR") ?? "/tmp", "gtray-login-${new_id()}")
+    let dir = std.path.join(std.sys.Env.var("TMPDIR") ?? "/tmp", "bloodtray-login-${new_id()}")
     let is_made = try {
         std.sys.Fs.create_dir_mode(dir, 0o700)?
         true
@@ -57,45 +57,45 @@ pub fn start_import(serial: u64) needs { gtray.mac.Live, std.Unsafe } {
         tell_person(.Error, "Could not open Chrome", "A temporary folder for its profile could not be created.")
         return
     }
-    let task = gtray.mac.Mac.new(gtray.mac.Mac.task_cls())
-    gtray.mac.Mac.set_executable(task, gtray.mac.Mac.file_url(gtray.mac.Mac.url_cls(), gtray.mac.ns(gtray.imports.CHROME)))
-    gtray.mac.Mac.set_arguments(task, gtray.mac.list(["--user-data-dir=$dir", "--no-first-run", "--no-default-browser-check", "--new-window", "https://mail.google.com/mail/"]))
-    let quiet = gtray.mac.Mac.null_device(gtray.mac.Mac.file_handle_cls())
-    gtray.mac.Mac.set_stdout(task, quiet)
-    gtray.mac.Mac.set_stderr(task, quiet)
-    if !gtray.mac.Mac.launch(task, 0) {
-        gtray.mac.Mac.release(task)
+    let task = bloodtray.mac.Mac.new(bloodtray.mac.Mac.task_cls())
+    bloodtray.mac.Mac.set_executable(task, bloodtray.mac.Mac.file_url(bloodtray.mac.Mac.url_cls(), bloodtray.mac.ns(bloodtray.imports.CHROME)))
+    bloodtray.mac.Mac.set_arguments(task, bloodtray.mac.list(["--user-data-dir=$dir", "--no-first-run", "--no-default-browser-check", "--new-window", "https://mail.google.com/mail/"]))
+    let quiet = bloodtray.mac.Mac.null_device(bloodtray.mac.Mac.file_handle_cls())
+    bloodtray.mac.Mac.set_stdout(task, quiet)
+    bloodtray.mac.Mac.set_stderr(task, quiet)
+    if !bloodtray.mac.Mac.launch(task, 0) {
+        bloodtray.mac.Mac.release(task)
         let _ = try std.sys.Fs.remove_tree(dir)
         tell_person(.Error, "Could not open Chrome", "macOS did not start it.")
         return
     }
     edit() { w => w.importing = .Some(Import { serial, task, dir: dir.clone() }) }
-    // The sheet waits in GTray; Chrome stays in front for the login
+    // The sheet waits in BloodTray; Chrome stays in front for the login
     sheet(look() { w => w.window }, .Info, "Sign in to Google in the Chrome window", "A fresh Chrome window just opened. Sign in to the ONE account you want to add (password, 2FA or security key as usual).\n\nWhen you reach your inbox, come back here and click Import. Chrome will close, then macOS will ask once (via Keychain) to read the session. Nothing leaves your Mac.", ["Import", "Cancel"], .None, .ImportGo)
 }
 
 /// Chrome has to exit before its cookies are read: that is when it writes them all.
-priv fn finish_chrome(is_cancelled: bool) needs { gtray.mac.Live, std.Unsafe } {
+priv fn finish_chrome(is_cancelled: bool) needs { bloodtray.mac.Live, std.Unsafe } {
     let task = edit_import() { i =>
         i.is_cancelled = is_cancelled
         i.task
     }
     let .Some(t) = task else { return }
-    if gtray.mac.Mac.is_running(t) { gtray.mac.Mac.terminate_task(t) }
+    if bloodtray.mac.Mac.is_running(t) { bloodtray.mac.Mac.terminate_task(t) }
     wait_for_chrome(40)
 }
 
-priv fn wait_for_chrome(tries: u64) needs { gtray.mac.Live, std.Unsafe } {
+priv fn wait_for_chrome(tries: u64) needs { bloodtray.mac.Live, std.Unsafe } {
     let state = look() { w =>
         match w.importing {
             .Some(i) => Option.Some((i.task, i.is_cancelled))
-            .None => Option<(gtray.mac.Obj, bool)>.None
+            .None => Option<(bloodtray.mac.Obj, bool)>.None
         }
     }
     let .Some((task, is_cancelled)) = state else { return }
-    if gtray.mac.Mac.is_running(task) {
+    if bloodtray.mac.Mac.is_running(task) {
         // Killed after four seconds; from then on it only has to be seen gone
-        if tries == 1 { let _ = gtray.mac.Mac.kill(gtray.mac.Mac.pid(task), 9) }
+        if tries == 1 { let _ = bloodtray.mac.Mac.kill(bloodtray.mac.Mac.pid(task), 9) }
         after(0.1, .ChromeQuit(if tries > 0 { tries - 1 } else { 0 }))
         return
     }
@@ -103,32 +103,32 @@ priv fn wait_for_chrome(tries: u64) needs { gtray.mac.Live, std.Unsafe } {
 }
 
 /// Forgets the import and deletes the temporary profile.
-priv fn end_import() needs { gtray.mac.Live } {
+priv fn end_import() needs { bloodtray.mac.Live } {
     let ended = edit() { w =>
         match std.mem.replace(mut w.importing, .None) {
             .Some(i) => Option.Some((i.task, i.dir.clone()))
-            .None => Option<(gtray.mac.Obj, str)>.None
+            .None => Option<(bloodtray.mac.Obj, str)>.None
         }
     }
     let .Some((task, dir)) = ended else { return }
-    gtray.mac.Mac.release(task)
+    bloodtray.mac.Mac.release(task)
     let _ = try std.sys.Fs.remove_tree(dir)
 }
 
 /// The app is quitting: the Chrome it opened goes too.
-pub fn abandon_import() needs { gtray.mac.Live } {
+pub fn abandon_import() needs { bloodtray.mac.Live } {
     let task = look() { w =>
         match w.importing {
             .Some(i) => Option.Some(i.task)
-            .None => Option<gtray.mac.Obj>.None
+            .None => Option<bloodtray.mac.Obj>.None
         }
     }
     let .Some(t) = task else { return }
-    if gtray.mac.Mac.is_running(t) { let _ = gtray.mac.Mac.kill(gtray.mac.Mac.pid(t), 9) }
+    if bloodtray.mac.Mac.is_running(t) { let _ = bloodtray.mac.Mac.kill(bloodtray.mac.Mac.pid(t), 9) }
     end_import()
 }
 
-priv fn fail_import(why: str) needs { gtray.mac.Live, std.Unsafe } {
+priv fn fail_import(why: str) needs { bloodtray.mac.Live, std.Unsafe } {
     let serial = look() { w =>
         match w.importing {
             .Some(i) => i.serial
@@ -139,44 +139,44 @@ priv fn fail_import(why: str) needs { gtray.mac.Live, std.Unsafe } {
     ask(.Warning, "Import did not work", why, ["Try Again", "Cancel"], .ImportRetry(serial))
 }
 
-priv fn read_session() needs { gtray.mac.Live, std.Unsafe } {
+priv fn read_session() needs { bloodtray.mac.Live, std.Unsafe } {
     let dir = look() { w =>
         match w.importing {
             .Some(i) => i.dir.clone()
             .None => ""
         }
     }
-    let read = try { gtray.imports.read_profile(std.path.join(dir, "Default"), dir)? } catch {
-        gtray.imports.Unreadable { why } => {
+    let read = try { bloodtray.imports.read_profile(std.path.join(dir, "Default"), dir)? } catch {
+        bloodtray.imports.Unreadable { why } => {
             fail_import("Could not read the Chrome session.\n\n$why")
             return
         }
     }
-    let cookies = gtray.mac.Mac.array(gtray.mac.Mac.array_cls())
+    let cookies = bloodtray.mac.Mac.array(bloodtray.mac.Mac.array_cls())
     for c in read.cookies {
-        if cookie(c) is .Some(o) { gtray.mac.Mac.push(cookies, o) }
+        if cookie(c) is .Some(o) { bloodtray.mac.Mac.push(cookies, o) }
     }
     let _ = edit_import() { i => i.jar = .Some(read.clone()) }
     fetch(feed_url(), .Some(cookies), .Validation)
 }
 
-priv fn cookie(c: gtray.imports.Cookie) -> Option<gtray.mac.Obj> needs { gtray.mac.Mac } {
-    let p = gtray.mac.Mac.dictionary(gtray.mac.Mac.dict_cls())
+priv fn cookie(c: bloodtray.imports.Cookie) -> Option<bloodtray.mac.Obj> needs { bloodtray.mac.Mac } {
+    let p = bloodtray.mac.Mac.dictionary(bloodtray.mac.Mac.dict_cls())
     let put = [("Name", c.name.clone()), ("Value", c.value.clone()), ("Domain", c.domain.clone()), ("Path", c.path.clone())]
-    for kv in put { gtray.mac.Mac.put(p, gtray.mac.ns(kv.1), gtray.mac.ns(kv.0)) }
-    if c.secure { gtray.mac.Mac.put(p, gtray.mac.ns("TRUE"), gtray.mac.ns("Secure")) }
-    if c.http_only { gtray.mac.Mac.put(p, gtray.mac.ns("TRUE"), gtray.mac.ns("HttpOnly")) }
+    for kv in put { bloodtray.mac.Mac.put(p, bloodtray.mac.ns(kv.1), bloodtray.mac.ns(kv.0)) }
+    if c.secure { bloodtray.mac.Mac.put(p, bloodtray.mac.ns("TRUE"), bloodtray.mac.ns("Secure")) }
+    if c.http_only { bloodtray.mac.Mac.put(p, bloodtray.mac.ns("TRUE"), bloodtray.mac.ns("HttpOnly")) }
     match c.same_site {
-        .Lax => gtray.mac.Mac.put(p, gtray.mac.ns("lax"), gtray.mac.ns("SameSite"))
-        .Strict => gtray.mac.Mac.put(p, gtray.mac.ns("strict"), gtray.mac.ns("SameSite"))
+        .Lax => bloodtray.mac.Mac.put(p, bloodtray.mac.ns("lax"), bloodtray.mac.ns("SameSite"))
+        .Strict => bloodtray.mac.Mac.put(p, bloodtray.mac.ns("strict"), bloodtray.mac.ns("SameSite"))
         _ => {}
     }
-    if c.expires is .Some(at) { gtray.mac.Mac.put(p, gtray.mac.Mac.date_unix(gtray.mac.Mac.date_cls(), at.to_f64()), gtray.mac.ns("Expires")) }
-    gtray.mac.Mac.cookie(gtray.mac.Mac.cookie_cls(), p)
+    if c.expires is .Some(at) { bloodtray.mac.Mac.put(p, bloodtray.mac.Mac.date_unix(bloodtray.mac.Mac.date_cls(), at.to_f64()), bloodtray.mac.ns("Expires")) }
+    bloodtray.mac.Mac.cookie(bloodtray.mac.Mac.cookie_cls(), p)
 }
 
 /// The imported cookies were tried against the feed.
-priv fn on_validated(result: gtray.feed.Result) needs { gtray.mac.Live, std.Unsafe } {
+priv fn on_validated(result: bloodtray.feed.Result) needs { bloodtray.mac.Live, std.Unsafe } {
     if result is .Ok { count, email: .Some(email), .. } {
         let serial = edit_import() { i =>
             i.email = email.clone()
@@ -188,20 +188,20 @@ priv fn on_validated(result: gtray.feed.Result) needs { gtray.mac.Live, std.Unsa
             end_import()
             return
         }
-        let cleared = gtray.mac.Mac.done_block() { => store_session() }
+        let cleared = bloodtray.mac.Mac.done_block() { => store_session() }
         defer objc.once_block_release(move cleared)
-        gtray.mac.Mac.clear_store(data, gtray.mac.Mac.all_data_types(gtray.mac.Mac.store_cls()), gtray.mac.Mac.distant_past(gtray.mac.Mac.date_cls()), cleared)
+        bloodtray.mac.Mac.clear_store(data, bloodtray.mac.Mac.all_data_types(bloodtray.mac.Mac.store_cls()), bloodtray.mac.Mac.distant_past(bloodtray.mac.Mac.date_cls()), cleared)
         return
     }
     fail_import("No signed-in account was detected in the imported session. Make sure you completed the login and reached your inbox, then try again.")
 }
 
 /// Puts the cookies in the account's emptied store, then goes on in `on_session_stored`.
-priv fn store_session() needs { gtray.mac.Live, std.Unsafe } {
+priv fn store_session() needs { bloodtray.mac.Live, std.Unsafe } {
     let state = look() { w =>
         match w.importing {
-            .Some(i) => Option.Some((i.serial, i.jar.clone() ?? gtray.imports.Jar {}))
-            .None => Option<(u64, gtray.imports.Jar)>.None
+            .Some(i) => Option.Some((i.serial, i.jar.clone() ?? bloodtray.imports.Jar {}))
+            .None => Option<(u64, bloodtray.imports.Jar)>.None
         }
     }
     let .Some((serial, jar)) = state else { return }
@@ -209,28 +209,28 @@ priv fn store_session() needs { gtray.mac.Live, std.Unsafe } {
         end_import()
         return
     }
-    let cookies: Vec<gtray.mac.Obj> = []
+    let cookies: Vec<bloodtray.mac.Obj> = []
     for c in jar.cookies {
         if cookie(c) is .Some(o) { cookies.push(o) }
     }
     let applied = cookies.len()
     let _ = edit_import() { i => i.waiting = applied }
-    let target = gtray.mac.Mac.cookie_store(data)
+    let target = bloodtray.mac.Mac.cookie_store(data)
     for c in cookies {
-        let stored = gtray.mac.Mac.done_block() { =>
+        let stored = bloodtray.mac.Mac.done_block() { =>
             let left = edit_import() { i =>
                 i.waiting -= 1
                 i.waiting
             }
             if left == .Some(0) { on_session_stored(applied) }
         }
-        gtray.mac.Mac.set_cookie(target, c, stored)
+        bloodtray.mac.Mac.set_cookie(target, c, stored)
         objc.once_block_release(move stored)
     }
 }
 
-priv fn on_session_stored(applied: u64) needs { gtray.mac.Live, std.Unsafe } {
-    let at = gtray.journal.stamp(std.sys.Clock.wall())
+priv fn on_session_stored(applied: u64) needs { bloodtray.mac.Live, std.Unsafe } {
+    let at = bloodtray.journal.stamp(std.sys.Clock.wall())
     let done = edit() { w =>
         let out: Option<(u64, str, str, Option<i64>, str)> = .None
         if w.importing is .Some(i) {
@@ -249,21 +249,21 @@ priv fn on_session_stored(applied: u64) needs { gtray.mac.Live, std.Unsafe } {
     end_import()
     let .Some((serial, email, id, earliest, dir)) = done else { return }
     save()
-    gtray.journal.imported(dir, id, email, earliest)
+    bloodtray.journal.imported(dir, id, email, earliest)
     reload_inbox(serial)
     refresh()
     ask(.Info, "Imported session for $email", "Applied $applied cookies. Keep this account?", ["Keep", "Remove"], .KeepImport(serial))
 }
 
 /// Clears an imported session and returns the account to a clean pending slot.
-pub fn remove_imported(serial: u64) needs { gtray.mac.Live, std.Unsafe } {
+pub fn remove_imported(serial: u64) needs { bloodtray.mac.Live, std.Unsafe } {
     let .Some(data) = store_of(serial) else { return }
-    let cleared = gtray.mac.Mac.done_block() { => on_imported_removed(serial) }
+    let cleared = bloodtray.mac.Mac.done_block() { => on_imported_removed(serial) }
     defer objc.once_block_release(move cleared)
-    gtray.mac.Mac.clear_store(data, gtray.mac.Mac.all_data_types(gtray.mac.Mac.store_cls()), gtray.mac.Mac.distant_past(gtray.mac.Mac.date_cls()), cleared)
+    bloodtray.mac.Mac.clear_store(data, bloodtray.mac.Mac.all_data_types(bloodtray.mac.Mac.store_cls()), bloodtray.mac.Mac.distant_past(bloodtray.mac.Mac.date_cls()), cleared)
 }
 
-priv fn on_imported_removed(serial: u64) needs { gtray.mac.Live, std.Unsafe } {
+priv fn on_imported_removed(serial: u64) needs { bloodtray.mac.Live, std.Unsafe } {
     let gone = edit() { w =>
         match w.app.index(serial) {
             .Some(i) => {
@@ -274,7 +274,7 @@ priv fn on_imported_removed(serial: u64) needs { gtray.mac.Live, std.Unsafe } {
         }
     }
     let .Some((dir, id)) = gone else { return }
-    gtray.journal.removed(dir, id)
+    bloodtray.journal.removed(dir, id)
     save()
     reload_inbox(serial)
     refresh()

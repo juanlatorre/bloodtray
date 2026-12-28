@@ -1,11 +1,11 @@
-/// Update check: a plain GET of gtray.app/version.json (published by the release workflow on every
-/// tag). No identifiers, no cookies.
-namespace gtray.updates
+/// Update check: a plain GET of the `version.json` attached to the latest GitHub release. No
+/// identifiers, no cookies.
+namespace bloodtray.updates
 
-pub const VERSION_URL: str = "https://gtray.app/version.json"
+pub const VERSION_URL: str = "https://github.com/juanlatorre/bloodtray/releases/latest/download/version.json"
 /// Stable address of the latest release's disk image.
-pub const DMG_URL: str = "https://github.com/MatiasSanchezCabrera/gtray/releases/latest/download/GTray-arm64.dmg"
-pub const RELEASE_URL: str = "https://github.com/MatiasSanchezCabrera/gtray/releases/latest"
+pub const DMG_URL: str = "https://github.com/juanlatorre/bloodtray/releases/latest/download/BloodTray-arm64.dmg"
+pub const RELEASE_URL: str = "https://github.com/juanlatorre/bloodtray/releases/latest"
 
 @derive(std.Json)
 priv struct Published { priv version: str }

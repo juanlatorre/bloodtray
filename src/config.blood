@@ -1,5 +1,5 @@
 /// `config.json` in the data folder: accounts, window, active account and preferences.
-namespace gtray.config
+namespace bloodtray.config
 
 @derive(std.Json, Eq, Show)
 @std.Json(rename_all: "camelCase")
@@ -43,7 +43,7 @@ pub struct Data {
     pub accounts: Vec<Account> = []
     pub active_account_id: Option<str> = .None
     pub window_state: WindowState = WindowState {}
-    /// Daily version check against gtray.app.
+    /// Daily version check against the latest GitHub release.
     pub update_check: bool = true
     /// "Update available" closed for this version.
     pub dismissed_update_version: Option<str> = .None

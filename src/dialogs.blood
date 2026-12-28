@@ -1,5 +1,5 @@
 /// Questions to the person, as sheets that leave the rest of the app running.
-namespace gtray.shell
+namespace bloodtray.shell
 
 @derive(Copy)
 pub enum Tone { Info, Warning, Error }
@@ -14,49 +14,49 @@ pub enum Then {
     ImportRetry { serial: u64 }
     KeepImport { serial: u64 }
     Update
-    JsAlert { reply: gtray.mac.Reply }
-    JsConfirm { reply: gtray.mac.Reply }
-    JsPrompt { reply: gtray.mac.Reply, field: gtray.mac.Obj }
+    JsAlert { reply: bloodtray.mac.Reply }
+    JsConfirm { reply: bloodtray.mac.Reply }
+    JsPrompt { reply: bloodtray.mac.Reply, field: bloodtray.mac.Obj }
 }
 
-pub fn ask(tone: Tone, message: str, detail: str, buttons: Vec<str>, then: Then) needs { gtray.mac.Live, std.Unsafe } {
+pub fn ask(tone: Tone, message: str, detail: str, buttons: Vec<str>, then: Then) needs { bloodtray.mac.Live, std.Unsafe } {
     show_window()
     sheet(look() { w => w.window }, tone, message, detail, buttons, .None, then)
 }
 
 /// A message with nothing to decide.
-pub fn tell_person(tone: Tone, message: str, detail: str) needs { gtray.mac.Live, std.Unsafe } {
+pub fn tell_person(tone: Tone, message: str, detail: str) needs { bloodtray.mac.Live, std.Unsafe } {
     ask(tone, message, detail, ["OK"], .Nothing)
 }
 
-priv fn sheet(window: gtray.mac.Obj, tone: Tone, message: str, detail: str, buttons: Vec<str>, field: Option<gtray.mac.Obj>, then: Then)
-    needs { gtray.mac.Live, std.Unsafe }
+priv fn sheet(window: bloodtray.mac.Obj, tone: Tone, message: str, detail: str, buttons: Vec<str>, field: Option<bloodtray.mac.Obj>, then: Then)
+    needs { bloodtray.mac.Live, std.Unsafe }
 {
-    let alert = gtray.mac.Mac.autorelease(gtray.mac.Mac.new(gtray.mac.Mac.alert_cls()))
-    gtray.mac.Mac.set_alert_style(alert, match tone {
+    let alert = bloodtray.mac.Mac.autorelease(bloodtray.mac.Mac.new(bloodtray.mac.Mac.alert_cls()))
+    bloodtray.mac.Mac.set_alert_style(alert, match tone {
         .Warning => 0
         .Info => 1
         .Error => 2
     })
-    gtray.mac.Mac.set_message(alert, gtray.mac.ns(message))
-    gtray.mac.Mac.set_detail(alert, gtray.mac.ns(detail))
+    bloodtray.mac.Mac.set_message(alert, bloodtray.mac.ns(message))
+    bloodtray.mac.Mac.set_detail(alert, bloodtray.mac.ns(detail))
     let last = buttons.len() - 1
     for i in 0..buttons.len() {
-        let button = gtray.mac.Mac.add_button(alert, gtray.mac.ns(buttons[i]))
+        let button = bloodtray.mac.Mac.add_button(alert, bloodtray.mac.ns(buttons[i]))
         // The last of several buttons is always the way out
-        if i == last && i > 0 { gtray.mac.Mac.set_key(button, gtray.mac.ns("\u{1b}")) }
+        if i == last && i > 0 { bloodtray.mac.Mac.set_key(button, bloodtray.mac.ns("\u{1b}")) }
         if i == 0 && then is .RemoveAccount(_) {
-            gtray.mac.Mac.set_key(button, gtray.mac.ns("")) // deleting takes a click, not a Return
-            gtray.mac.Mac.set_destructive(button, true)
+            bloodtray.mac.Mac.set_key(button, bloodtray.mac.ns("")) // deleting takes a click, not a Return
+            bloodtray.mac.Mac.set_destructive(button, true)
         }
     }
-    if field is .Some(f) { gtray.mac.Mac.set_accessory(alert, f) }
-    let block = gtray.mac.Mac.answer_block() { code => on_answer(then, code - 1000) }
+    if field is .Some(f) { bloodtray.mac.Mac.set_accessory(alert, f) }
+    let block = bloodtray.mac.Mac.answer_block() { code => on_answer(then, code - 1000) }
     defer objc.once_block_release(move block)
-    gtray.mac.Mac.begin_sheet(alert, window, block)
+    bloodtray.mac.Mac.begin_sheet(alert, window, block)
 }
 
-priv fn on_answer(then: Then, button: i64) needs { gtray.mac.Live, std.Unsafe } {
+priv fn on_answer(then: Then, button: i64) needs { bloodtray.mac.Live, std.Unsafe } {
     let is_first = button == 0
     match then {
         .Nothing => {}
@@ -66,20 +66,20 @@ priv fn on_answer(then: Then, button: i64) needs { gtray.mac.Live, std.Unsafe } 
         .ImportRetry(serial) => { if is_first { start_import(serial) } }
         .KeepImport(serial) => { if button == 1 { remove_imported(serial) } }
         .Update => {
-            if button == 0 { gtray.mac.open_external(gtray.updates.DMG_URL) }
-            if button == 1 { gtray.mac.open_external(gtray.updates.RELEASE_URL) }
+            if button == 0 { bloodtray.mac.open_external(bloodtray.updates.DMG_URL) }
+            if button == 1 { bloodtray.mac.open_external(bloodtray.updates.RELEASE_URL) }
         }
         .JsAlert(reply) => reply.send(.Done)
         .JsConfirm(reply) => reply.send(.Bool(is_first))
         .JsPrompt { reply, field } => {
-            let text: Option<gtray.mac.Obj> = if is_first { .Some(gtray.mac.Mac.text(field)) } else { .None }
+            let text: Option<bloodtray.mac.Obj> = if is_first { .Some(bloodtray.mac.Mac.text(field)) } else { .None }
             reply.send(.Object(text))
-            gtray.mac.Mac.release(field)
+            bloodtray.mac.Mac.release(field)
         }
     }
 }
 
-pub fn confirm_remove(serial: u64) needs { gtray.mac.Live, std.Unsafe } {
+pub fn confirm_remove(serial: u64) needs { bloodtray.mac.Live, std.Unsafe } {
     let label = look() { w =>
         match w.app.index(serial) {
             .Some(i) => Option.Some(w.app.config.accounts[i].label())
@@ -95,34 +95,34 @@ pub fn confirm_remove(serial: u64) needs { gtray.mac.Live, std.Unsafe } {
 @derive(Copy)
 pub enum JsDialog { Alert, Confirm, Prompt }
 
-pub fn on_js_dialog(web: gtray.mac.Obj, kind: JsDialog, message: str, preset: str, block: gtray.mac.Obj) needs { gtray.mac.Live, std.Unsafe } {
-    let reply = gtray.mac.keep_block(block)
-    let window = gtray.mac.Mac.window(web) ?? look() { w => w.window }
-    let host = match gtray.mac.Mac.url_of(web) {
-        .Some(u) => gtray.mac.text(gtray.mac.Mac.host(u))
+pub fn on_js_dialog(web: bloodtray.mac.Obj, kind: JsDialog, message: str, preset: str, block: bloodtray.mac.Obj) needs { bloodtray.mac.Live, std.Unsafe } {
+    let reply = bloodtray.mac.keep_block(block)
+    let window = bloodtray.mac.Mac.window(web) ?? look() { w => w.window }
+    let host = match bloodtray.mac.Mac.url_of(web) {
+        .Some(u) => bloodtray.mac.text(bloodtray.mac.Mac.host(u))
         .None => ""
     }
-    let title = if host.is_empty() { "GTray" } else { host }
+    let title = if host.is_empty() { "BloodTray" } else { host }
     match kind {
         .Alert => sheet(window, .Info, title, message, ["OK"], .None, .JsAlert(reply))
         .Confirm => sheet(window, .Info, title, message, ["OK", "Cancel"], .None, .JsConfirm(reply))
         .Prompt => {
-            let field = gtray.mac.Mac.init_frame(gtray.mac.Mac.alloc(gtray.mac.Mac.text_field_cls()), objc.CgRect.new(0.0, 0.0, 260.0, 24.0))
-            gtray.mac.Mac.set_text(field, gtray.mac.ns(preset))
+            let field = bloodtray.mac.Mac.init_frame(bloodtray.mac.Mac.alloc(bloodtray.mac.Mac.text_field_cls()), objc.CgRect.new(0.0, 0.0, 260.0, 24.0))
+            bloodtray.mac.Mac.set_text(field, bloodtray.mac.ns(preset))
             sheet(window, .Info, title, message, ["OK", "Cancel"], .Some(field), .JsPrompt { reply, field })
         }
     }
 }
 
 /// A page's file input was clicked.
-pub fn on_open_panel(web: gtray.mac.Obj, parameters: gtray.mac.Obj, block: gtray.mac.Obj) needs { gtray.mac.Live, std.Unsafe } {
-    let reply = gtray.mac.keep_block(block)
-    let panel = gtray.mac.Mac.open_panel(gtray.mac.Mac.open_panel_cls())
-    gtray.mac.Mac.set_multiple(panel, gtray.mac.Mac.wants_multiple(parameters))
-    gtray.mac.Mac.set_directories(panel, gtray.mac.Mac.wants_directories(parameters))
-    let done = gtray.mac.Mac.answer_block() { code =>
-        reply.send(.Object(if code == 1 { .Some(gtray.mac.Mac.urls(panel)) } else { .None }))
+pub fn on_open_panel(web: bloodtray.mac.Obj, parameters: bloodtray.mac.Obj, block: bloodtray.mac.Obj) needs { bloodtray.mac.Live, std.Unsafe } {
+    let reply = bloodtray.mac.keep_block(block)
+    let panel = bloodtray.mac.Mac.open_panel(bloodtray.mac.Mac.open_panel_cls())
+    bloodtray.mac.Mac.set_multiple(panel, bloodtray.mac.Mac.wants_multiple(parameters))
+    bloodtray.mac.Mac.set_directories(panel, bloodtray.mac.Mac.wants_directories(parameters))
+    let done = bloodtray.mac.Mac.answer_block() { code =>
+        reply.send(.Object(if code == 1 { .Some(bloodtray.mac.Mac.urls(panel)) } else { .None }))
     }
     defer objc.once_block_release(move done)
-    gtray.mac.Mac.begin_sheet(panel, gtray.mac.Mac.window(web) ?? look() { w => w.window }, done)
+    bloodtray.mac.Mac.begin_sheet(panel, bloodtray.mac.Mac.window(web) ?? look() { w => w.window }, done)
 }

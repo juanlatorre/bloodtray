@@ -1,7 +1,7 @@
-namespace gtray.config_tests
+namespace bloodtray.config_tests
 
 test "a config written by the Electron app decodes" {
-    let d = std.json.decode<gtray.config.Data>(r##"{
+    let d = std.json.decode<bloodtray.config.Data>(r##"{
       "accounts": [
         {"id": "a1", "email": "ana@example.com", "name": "ana", "color": "#188038", "photoUrl": null, "zoomLevel": -2, "notify": false},
         {"id": "b2", "email": null, "name": "Account 2", "color": "#1a73e8", "imported": true, "importedAt": "2026-01-02T03:04:05.000Z"}
@@ -15,20 +15,20 @@ test "a config written by the Electron app decodes" {
     assert d.accounts[0].photo_url is .None && d.accounts[0].zoom_level == .Some(-2)
     assert d.accounts[1].label() == "Account 2" && d.accounts[1].is_imported() && d.accounts[1].wants_mail()
     assert d.active_account_id == .Some("b2") && d.find("b2") == .Some(1) && d.find("zz") is .None
-    assert d.window_state == gtray.config.WindowState { x: .Some(-12), y: .Some(40), width: 1000, height: 700 }
+    assert d.window_state == bloodtray.config.WindowState { x: .Some(-12), y: .Some(40), width: 1000, height: 700 }
     assert !d.update_check && d.notifications && d.dismissed_update_version == .Some("0.6.1")
 }
 
 test "missing keys read as the defaults" {
-    let d = std.json.decode<gtray.config.Data>("{}")?
-    assert d == gtray.config.Data {}
+    let d = std.json.decode<bloodtray.config.Data>("{}")?
+    assert d == bloodtray.config.Data {}
     assert d.update_check && !d.notifications && d.window_state.width == 1280 && d.window_state.height == 860
 }
 
 test "a config survives a round trip, and optional keys are left out" {
-    let d = gtray.config.Data { accounts: [gtray.config.Account.pending("id-1", 7)], active_account_id: .Some("id-1") }
+    let d = bloodtray.config.Data { accounts: [bloodtray.config.Account.pending("id-1", 7)], active_account_id: .Some("id-1") }
     let text = std.json.encode_pretty(d)
-    assert std.json.decode<gtray.config.Data>(text)? == d
+    assert std.json.decode<bloodtray.config.Data>(text)? == d
     assert text.contains(r#""email": null"#) && text.contains(r#""activeAccountId": "id-1""#)
     assert !text.contains("photoUrl") && !text.contains("importedAt") && !text.contains(r#""x""#)
     assert d.accounts[0].name == "Account 8" && d.accounts[0].color == "#188038"
@@ -36,25 +36,25 @@ test "a config survives a round trip, and optional keys are left out" {
 
 test "load and save use config.json, and keep an unreadable file aside" {
     provide { std.sys.MemFs } {
-        assert gtray.config.load("/data") == gtray.config.Data {}
-        let d = gtray.config.Data { notifications: true }
-        gtray.config.save("/data", d)?
-        assert gtray.config.load("/data") == d
+        assert bloodtray.config.load("/data") == bloodtray.config.Data {}
+        let d = bloodtray.config.Data { notifications: true }
+        bloodtray.config.save("/data", d)?
+        assert bloodtray.config.load("/data") == d
         std.sys.write_text("/data/config.json", "{ not json")?
-        assert gtray.config.load("/data") == gtray.config.Data {}
+        assert bloodtray.config.load("/data") == bloodtray.config.Data {}
         assert std.sys.Fs.read_text("/data/config.json.bad")? == "{ not json"
     }
 }
 
 test "zoom steps clamp and reset" {
-    assert gtray.config.zoom_step(0, .Some(1)) == 1 && gtray.config.zoom_step(5, .Some(1)) == 5
-    assert gtray.config.zoom_step(-5, .Some(-1)) == -5 && gtray.config.zoom_step(3, .None) == 0
-    assert gtray.config.zoom_factor(0) == 1.0 && gtray.config.zoom_factor(1) == 1.2
-    let small = gtray.config.zoom_factor(-1)
+    assert bloodtray.config.zoom_step(0, .Some(1)) == 1 && bloodtray.config.zoom_step(5, .Some(1)) == 5
+    assert bloodtray.config.zoom_step(-5, .Some(-1)) == -5 && bloodtray.config.zoom_step(3, .None) == 0
+    assert bloodtray.config.zoom_factor(0) == 1.0 && bloodtray.config.zoom_factor(1) == 1.2
+    let small = bloodtray.config.zoom_factor(-1)
     assert small > 0.833 && small < 0.834
 }
 
 test "the local part of an address" {
-    assert gtray.config.local_part("ana.b@example.com") == "ana.b"
-    assert gtray.config.local_part("no-at") == "no-at"
+    assert bloodtray.config.local_part("ana.b@example.com") == "ana.b"
+    assert bloodtray.config.local_part("no-at") == "no-at"
 }

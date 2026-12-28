@@ -1,9 +1,9 @@
-namespace gtray.tabs_tests
+namespace bloodtray.tabs_tests
 
-fn strip(keys: Vec<str>, active: str) -> gtray.tabs.Strip<u64> {
-    let s = gtray.tabs.Strip<u64> { active: active.clone() }
+fn strip(keys: Vec<str>, active: str) -> bloodtray.tabs.Strip<u64> {
+    let s = bloodtray.tabs.Strip<u64> { active: active.clone() }
     for i in 0..keys.len() {
-        s.tabs.push(gtray.tabs.Tab<u64> { key: keys[i].clone(), app: .None, home: "", view: i })
+        s.tabs.push(bloodtray.tabs.Tab<u64> { key: keys[i].clone(), app: .None, home: "", view: i })
     }
     s
 }
@@ -28,11 +28,11 @@ test "selecting needs an open tab" {
 }
 
 test "document titles lose the product name" {
-    assert gtray.tabs.doc_title("Q3 plan - Google Sheets") == .Some("Q3 plan")
-    assert gtray.tabs.doc_title("Año – Documentos de Google") == .Some("Año")
-    assert gtray.tabs.doc_title("a - b — Google Docs") == .Some("a - b")
-    assert gtray.tabs.doc_title("well-known") == .Some("well-known")
-    assert gtray.tabs.doc_title("x - y-z") == .Some("x - y-z")
-    assert gtray.tabs.doc_title("Untitled") == .Some("Untitled")
-    assert gtray.tabs.doc_title("") is .None && gtray.tabs.doc_title("  ") is .None
+    assert bloodtray.tabs.doc_title("Q3 plan - Google Sheets") == .Some("Q3 plan")
+    assert bloodtray.tabs.doc_title("Año – Documentos de Google") == .Some("Año")
+    assert bloodtray.tabs.doc_title("a - b — Google Docs") == .Some("a - b")
+    assert bloodtray.tabs.doc_title("well-known") == .Some("well-known")
+    assert bloodtray.tabs.doc_title("x - y-z") == .Some("x - y-z")
+    assert bloodtray.tabs.doc_title("Untitled") == .Some("Untitled")
+    assert bloodtray.tabs.doc_title("") is .None && bloodtray.tabs.doc_title("  ") is .None
 }

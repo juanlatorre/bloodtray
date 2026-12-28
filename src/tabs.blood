@@ -1,6 +1,6 @@
 /// The tab strip of one account: the inbox, app home pages (one per app) and documents. Tabs live
 /// only while the app runs.
-namespace gtray.tabs
+namespace bloodtray.tabs
 
 /// A tab. `view` is the native web view that shows it.
 @derive(Eq, Show)
@@ -8,7 +8,7 @@ pub struct Tab<V> {
     /// `gmail`, an app's key, or `<app>:<n>` for a document.
     pub key: str
     /// `.None` for the inbox.
-    pub app: Option<gtray.route.App>
+    pub app: Option<bloodtray.route.App>
     /// The page the tab opened with.
     pub home: str
     pub view: V

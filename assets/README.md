@@ -1,4 +1,6 @@
-# GTray icon
+# Icon
+
+Made by Matías Sánchez Cabrera for [GTray](https://github.com/MatiasSanchezCabrera/gtray) and kept as is.
 
 An envelope entering an inbox tray (teal + navy) on a white background with
 macOS-style rounded corners.
@@ -6,7 +8,7 @@ macOS-style rounded corners.
 - `icon-source.png` — source image (render with relief/shadows, white background).
 - `icon.png` — final 4096px icon: source cropped to rounded corners
   (transparent outside the rounding).
-- `icon-512.png` — small version, copied to the website (`landing/icon.png`).
+- `icon-512.png` — small version.
 - `icon.icns` — the app's icon (`src/bundle.blood` packs it).
 
 ## Regenerate

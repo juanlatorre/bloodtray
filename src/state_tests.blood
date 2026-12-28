@@ -1,29 +1,29 @@
-namespace gtray.state_tests
+namespace bloodtray.state_tests
 
-fn app(emails: Vec<str>) -> gtray.state.App {
-    let d = gtray.config.Data {}
+fn app(emails: Vec<str>) -> bloodtray.state.App {
+    let d = bloodtray.config.Data {}
     for i in 0..emails.len() {
-        let a = gtray.config.Account.pending("id$i", i)
+        let a = bloodtray.config.Account.pending("id$i", i)
         if !emails[i].is_empty() { a.email = .Some(emails[i].clone()) }
         d.accounts.push(a)
     }
-    gtray.state.App.new("/d", d)
+    bloodtray.state.App.new("/d", d)
 }
 
-fn mail(ids: Vec<str>) -> gtray.feed.Result {
+fn mail(ids: Vec<str>) -> bloodtray.feed.Result {
     .Ok {
         count: ids.len()
         email: .Some("ana@example.com")
-        messages: [gtray.feed.Message { id: i.clone(), subject: "", from: "" } for i in ids]
+        messages: [bloodtray.feed.Message { id: i.clone(), subject: "", from: "" } for i in ids]
     }
 }
 
 test "an unknown active account falls back to the first" {
-    let d = gtray.config.Data { accounts: [gtray.config.Account.pending("a", 0), gtray.config.Account.pending("b", 1)], active_account_id: .Some("gone") }
-    assert gtray.state.App.new("/d", d).active() == .Some(0)
+    let d = bloodtray.config.Data { accounts: [bloodtray.config.Account.pending("a", 0), bloodtray.config.Account.pending("b", 1)], active_account_id: .Some("gone") }
+    assert bloodtray.state.App.new("/d", d).active() == .Some(0)
     d.active_account_id = .Some("b")
-    assert gtray.state.App.new("/d", d).active() == .Some(1)
-    assert gtray.state.App.new("/d", gtray.config.Data {}).active() is .None
+    assert bloodtray.state.App.new("/d", d).active() == .Some(1)
+    assert bloodtray.state.App.new("/d", bloodtray.config.Data {}).active() is .None
 }
 
 test "pending accounts poll every 5 s, signed-in ones every 60 s" {
@@ -77,12 +77,12 @@ test "a lost session clears the count; a lost network does not" {
     let p = a.start_poll(0, 0)
     assert a.apply_feed(0, p, mail(["1"])).alive == .Some(true)
     p = a.start_poll(0, 1)
-    assert a.apply_feed(0, p, .Network) == gtray.state.Change {} && a.unread() == 1
+    assert a.apply_feed(0, p, .Network) == bloodtray.state.Change {} && a.unread() == 1
     p = a.start_poll(0, 2)
     let died = a.apply_feed(0, p, .Auth)
     assert died.shown && died.alive == .Some(false) && a.unread() == 0 && a.slots[0].auth_error
     p = a.start_poll(0, 3)
-    assert a.apply_feed(0, p, .Auth) == gtray.state.Change {}
+    assert a.apply_feed(0, p, .Auth) == bloodtray.state.Change {}
 }
 
 test "adding, cycling and removing accounts" {
@@ -111,10 +111,10 @@ test "an imported session takes over a slot, and leaves it clean" {
 test "the pages get the shape they read" {
     let a = app(["ana@example.com", ""])
     a.update = .Some("9.0.0")
-    let json = a.side_json([gtray.state.SideTab { id: "gmail", app: "gmail", title: .None }])
+    let json = a.side_json([bloodtray.state.SideTab { id: "gmail", app: "gmail", title: .None }])
     assert json == r##"{"accounts":[{"id":"id0","name":"Account 1","email":"ana@example.com","color":"#1a73e8","photoUrl":null,"unread":0,"authError":false,"active":true,"pending":false},{"id":"id1","name":"Account 2","email":null,"color":"#188038","photoUrl":null,"unread":0,"authError":false,"active":false,"pending":true}],"update":{"version":"9.0.0"},"tabs":{"open":[{"id":"gmail","app":"gmail","title":null}],"active":"gmail"}}"##
     a.config.dismissed_update_version = .Some("9.0.0")
     assert a.side_json([]).contains(r#""update":null"#)
-    assert gtray.state.App.new("/d", gtray.config.Data {}).side_json([]) == r#"{"accounts":[],"update":null,"tabs":null}"#
+    assert bloodtray.state.App.new("/d", bloodtray.config.Data {}).side_json([]) == r#"{"accounts":[],"update":null,"tabs":null}"#
     assert a.settings_json() == r##"{"notifications":false,"accounts":[{"id":"id0","label":"ana@example.com","color":"#1a73e8","photoUrl":null,"notify":true},{"id":"id1","label":"Account 2","color":"#188038","photoUrl":null,"notify":true}]}"##
 }

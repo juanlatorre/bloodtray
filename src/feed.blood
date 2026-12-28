@@ -1,6 +1,6 @@
 /// Gmail's Atom feed: the inbox unread count, the account's address and its newest unread mail,
 /// read with the session's own cookies (no OAuth, no Gmail API).
-namespace gtray.feed
+namespace bloodtray.feed
 
 pub const URL: str = "https://mail.google.com/mail/feed/atom"
 

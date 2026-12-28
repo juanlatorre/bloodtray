@@ -3,18 +3,19 @@
 /// All state is one `World`, kept in a box that Cocoa's callbacks reach through the application
 /// object. Cocoa calls back while it is being called, so the box is only ever borrowed for a
 /// moment (`look`, `edit`) and never across a Cocoa call.
-namespace gtray.shell
+namespace bloodtray.shell
 
 pub const VERSION: str = "0.7.0"
 pub const SIDEBAR: f64 = 72.0
 pub const TOP_BAR: f64 = 52.0
+/// Goes to the author of BloodTray, whose design this app keeps.
 const DONATION_URL: str = "https://ko-fi.com/matias_sanchez"
 
 /// A window a page opened: compose, print, attachment, sign-in, Meet.
 @derive(Copy)
 pub struct Popup {
-    pub window: gtray.mac.Obj
-    pub web: gtray.mac.Obj
+    pub window: bloodtray.mac.Obj
+    pub web: bloodtray.mac.Obj
     /// The account whose session it shares.
     pub serial: u64
     /// Its documents open in the account's tab strip.
@@ -25,23 +26,23 @@ pub struct Popup {
 }
 
 @derive(Copy)
-pub struct SettingsWindow { pub window: gtray.mac.Obj, pub web: gtray.mac.Obj }
+pub struct SettingsWindow { pub window: bloodtray.mac.Obj, pub web: bloodtray.mac.Obj }
 
 /// What was under the pointer at the last right click.
-pub struct Pointed { pub web: gtray.mac.Obj, pub link: str, pub image: str }
+pub struct Pointed { pub web: bloodtray.mac.Obj, pub link: str, pub image: str }
 
-pub struct Download { pub item: gtray.mac.Obj, pub path: str }
+pub struct Download { pub item: bloodtray.mac.Obj, pub path: str }
 
 pub struct World {
-    pub app: gtray.state.App
+    pub app: bloodtray.state.App
     /// The delegate of everything (see hub.blood).
-    pub hub: gtray.mac.Obj
-    pub web_class: gtray.mac.Obj
-    pub window: gtray.mac.Obj
+    pub hub: bloodtray.mac.Obj
+    pub web_class: bloodtray.mac.Obj
+    pub window: bloodtray.mac.Obj
     /// The sidebar page, which fills the window behind the mail views.
-    pub rail: gtray.mac.Obj
-    pub tip: gtray.mac.Obj
-    pub finder: gtray.mac.Obj
+    pub rail: bloodtray.mac.Obj
+    pub tip: bloodtray.mac.Obj
+    pub finder: bloodtray.mac.Obj
     pub settings: Option<SettingsWindow> = .None
     /// Folder of the app's own pages.
     pub ui: str
@@ -52,7 +53,7 @@ pub struct World {
     pub find_script: str
     pub popups: Vec<Popup> = []
     /// Views with a main-frame load under way that has not shown anything yet.
-    pub loading: Vec<gtray.mac.Obj> = []
+    pub loading: Vec<bloodtray.mac.Obj> = []
     pub pointed: Option<Pointed> = .None
     pub downloads: Vec<Download> = []
     pub find_open: bool = false
@@ -68,35 +69,35 @@ pub struct World {
 /// Key of the associated value that holds the box's handle.
 const WORLD_KEY: u64 = 0x67747261
 
-priv fn handle() -> u64 needs { gtray.mac.Mac } { gtray.mac.Mac.get_assoc(gtray.mac.app(), WORLD_KEY) }
+priv fn handle() -> u64 needs { bloodtray.mac.Mac } { bloodtray.mac.Mac.get_assoc(bloodtray.mac.app(), WORLD_KEY) }
 
-pub fn install(move w: World) needs { gtray.mac.Mac } {
-    gtray.mac.Mac.set_assoc(gtray.mac.app(), WORLD_KEY, std.hot.box_new<World>(move w), 0)
+pub fn install(move w: World) needs { bloodtray.mac.Mac } {
+    bloodtray.mac.Mac.set_assoc(bloodtray.mac.app(), WORLD_KEY, std.hot.box_new<World>(move w), 0)
 }
 
-pub fn look<R>(f: World -> R from { f }) -> R needs { gtray.mac.Mac } { std.hot.with_box<World, R>(handle(), f) }
+pub fn look<R>(f: World -> R from { f }) -> R needs { bloodtray.mac.Mac } { std.hot.with_box<World, R>(handle(), f) }
 
-pub fn edit<R>(f: (mut World) -> R from { f }) -> R needs { gtray.mac.Mac } { std.hot.with_box_mut<World, R>(handle(), f) }
+pub fn edit<R>(f: (mut World) -> R from { f }) -> R needs { bloodtray.mac.Mac } { std.hot.with_box_mut<World, R>(handle(), f) }
 
 /// Milliseconds of the monotonic clock.
 pub fn now_ms() -> u64 needs { std.sys.Clock } { std.sys.Clock.now() / 1_000_000 }
 
 /// Saves the config. A full or read-only disk loses the change, not the app.
-pub fn save() needs { gtray.mac.Mac, std.sys.Fs, std.sys.Stdio } {
+pub fn save() needs { bloodtray.mac.Mac, std.sys.Fs, std.sys.Stdio } {
     let (dir, config) = look() { w => (w.app.dir.clone(), w.app.config.clone()) }
-    try { gtray.config.save(dir, config)? } catch {
-        std.sys.IoError { path, .. } => std.sys.Stdio.eprintln("gtray: could not save $path")
+    try { bloodtray.config.save(dir, config)? } catch {
+        std.sys.IoError { path, .. } => std.sys.Stdio.eprintln("bloodtray: could not save $path")
     }
 }
 
-/// Calls `window.gtray(name, value)` in one of the app's pages. `json` is the value as JSON, which
+/// Calls `window.bloodtray(name, value)` in one of the app's pages. `json` is the value as JSON, which
 /// is also JavaScript.
-pub fn tell(page: gtray.mac.Obj, name: str, json: str) needs { gtray.mac.Mac } {
-    gtray.mac.Mac.eval_quiet(page, gtray.mac.ns("window.gtray && window.gtray('$name', $json)"), .None)
+pub fn tell(page: bloodtray.mac.Obj, name: str, json: str) needs { bloodtray.mac.Mac } {
+    bloodtray.mac.Mac.eval_quiet(page, bloodtray.mac.ns("window.bloodtray && window.bloodtray('$name', $json)"), .None)
 }
 
 /// Refreshes everything that shows account state: sidebar, tab strip, settings, Dock badge, menu.
-pub fn refresh() needs { gtray.mac.Live, std.Unsafe } {
+pub fn refresh() needs { bloodtray.mac.Live, std.Unsafe } {
     // Titles come from the web views, outside the box
     let tabs = look() { w =>
         match w.app.active() {
@@ -104,39 +105,39 @@ pub fn refresh() needs { gtray.mac.Live, std.Unsafe } {
             .None => []
         }
     }
-    let shown: Vec<gtray.state.SideTab> = []
+    let shown: Vec<bloodtray.state.SideTab> = []
     for t in tabs {
         let (key, app, view) = t.clone()
-        let title: Option<str> = if key.contains(":") { gtray.tabs.doc_title(gtray.mac.text(gtray.mac.Mac.title(view))) } else { .None }
+        let title: Option<str> = if key.contains(":") { bloodtray.tabs.doc_title(bloodtray.mac.text(bloodtray.mac.Mac.title(view))) } else { .None }
         let icon = match app {
             .Some(a) => a.key()
-            .None => gtray.tabs.INBOX
+            .None => bloodtray.tabs.INBOX
         }
-        shown.push(gtray.state.SideTab { id: key.clone(), app: icon, title })
+        shown.push(bloodtray.state.SideTab { id: key.clone(), app: icon, title })
     }
     let (rail, json, unread) = look() { w => (w.rail, w.app.side_json(shown), w.app.unread()) }
     tell(rail, "state", json)
     refresh_settings()
-    let badge: Option<gtray.mac.Obj> = if unread > 0 { .Some(gtray.mac.ns("$unread")) } else { .None }
-    gtray.mac.Mac.set_badge(gtray.mac.Mac.dock_tile(gtray.mac.app()), badge)
+    let badge: Option<bloodtray.mac.Obj> = if unread > 0 { .Some(bloodtray.mac.ns("$unread")) } else { .None }
+    bloodtray.mac.Mac.set_badge(bloodtray.mac.Mac.dock_tile(bloodtray.mac.app()), badge)
     refresh_menu()
 }
 
-pub fn refresh_settings() needs { gtray.mac.Mac } {
+pub fn refresh_settings() needs { bloodtray.mac.Mac } {
     let (page, json) = look() { w => (w.settings, w.app.settings_json()) }
     if page is .Some(s) { tell(s.web, "settings-state", json) }
 }
 
 /// Brings the main window to the front.
-pub fn show_window() needs { gtray.mac.Mac } {
+pub fn show_window() needs { bloodtray.mac.Mac } {
     let window = look() { w => w.window }
-    if gtray.mac.Mac.is_miniaturized(window) { gtray.mac.Mac.deminiaturize(window, .None) }
-    gtray.mac.Mac.show(window, .None)
-    if !gtray.mac.Mac.is_active(gtray.mac.app()) { gtray.mac.Mac.activate(gtray.mac.app(), true) }
+    if bloodtray.mac.Mac.is_miniaturized(window) { bloodtray.mac.Mac.deminiaturize(window, .None) }
+    bloodtray.mac.Mac.show(window, .None)
+    if !bloodtray.mac.Mac.is_active(bloodtray.mac.app()) { bloodtray.mac.Mac.activate(bloodtray.mac.app(), true) }
 }
 
 /// Makes the account active and shows its tab.
-pub fn select_account(serial: u64) needs { gtray.mac.Live, std.Unsafe } {
+pub fn select_account(serial: u64) needs { bloodtray.mac.Live, std.Unsafe } {
     close_find() // an open find session belongs to the view being left
     let known = edit() { w =>
         match w.app.index(serial) {
@@ -153,7 +154,7 @@ pub fn select_account(serial: u64) needs { gtray.mac.Live, std.Unsafe } {
     refresh()
 }
 
-pub fn cycle_account(step: i64) needs { gtray.mac.Live, std.Unsafe } {
+pub fn cycle_account(step: i64) needs { bloodtray.mac.Live, std.Unsafe } {
     let next = look() { w =>
         match w.app.neighbor(step) {
             .Some(i) => Option.Some(w.app.slots[i].serial)
@@ -165,7 +166,7 @@ pub fn cycle_account(step: i64) needs { gtray.mac.Live, std.Unsafe } {
     select_account(serial)
 }
 
-pub fn active_serial() -> Option<u64> needs { gtray.mac.Mac } {
+pub fn active_serial() -> Option<u64> needs { bloodtray.mac.Mac } {
     look() { w =>
         match w.app.active() {
             .Some(i) => Option.Some(w.app.slots[i].serial)
@@ -174,11 +175,11 @@ pub fn active_serial() -> Option<u64> needs { gtray.mac.Mac } {
     }
 }
 
-priv fn new_id() -> str needs { gtray.mac.Mac } {
-    std.text.ascii_lower_str(gtray.mac.text(.Some(gtray.mac.Mac.uuid_string(gtray.mac.Mac.random_uuid(gtray.mac.Mac.uuid_cls())))))
+priv fn new_id() -> str needs { bloodtray.mac.Mac } {
+    std.text.ascii_lower_str(bloodtray.mac.text(.Some(bloodtray.mac.Mac.uuid_string(bloodtray.mac.Mac.random_uuid(bloodtray.mac.Mac.uuid_cls())))))
 }
 
-pub fn add_account() needs { gtray.mac.Live, std.Unsafe } {
+pub fn add_account() needs { bloodtray.mac.Live, std.Unsafe } {
     let id = new_id()
     let serial = edit() { w =>
         let i = w.app.add(id)
@@ -189,7 +190,7 @@ pub fn add_account() needs { gtray.mac.Live, std.Unsafe } {
 }
 
 /// Signs the account out and deletes its local data (the person already agreed).
-pub fn remove_account(serial: u64) needs { gtray.mac.Live, std.Unsafe } {
+pub fn remove_account(serial: u64) needs { bloodtray.mac.Live, std.Unsafe } {
     close_find()
     let id = look() { w =>
         match w.app.index(serial) {
@@ -204,7 +205,7 @@ pub fn remove_account(serial: u64) needs { gtray.mac.Live, std.Unsafe } {
     }
     delete_store(gone)
     let dir = look() { w => w.app.dir.clone() }
-    if gtray.journal.read(dir).accounts.contains(gone) { gtray.journal.removed(dir, gone) }
+    if bloodtray.journal.read(dir).accounts.contains(gone) { bloodtray.journal.removed(dir, gone) }
     save()
     show_active_view()
     refresh()
@@ -220,7 +221,7 @@ pub struct Ask {
     pub on: bool = false
 }
 
-priv fn serial_of(id: str) -> Option<u64> needs { gtray.mac.Mac } {
+priv fn serial_of(id: str) -> Option<u64> needs { bloodtray.mac.Mac } {
     look() { w =>
         match w.app.config.find(id) {
             .Some(i) => Option.Some(w.app.slots[i].serial)
@@ -229,7 +230,7 @@ priv fn serial_of(id: str) -> Option<u64> needs { gtray.mac.Mac } {
     }
 }
 
-pub fn on_ask(web: gtray.mac.Obj, ask: Ask) needs { gtray.mac.Live, std.Unsafe } {
+pub fn on_ask(web: bloodtray.mac.Obj, ask: Ask) needs { bloodtray.mac.Live, std.Unsafe } {
     match ask.op {
         "ready" => on_page_ready(ask.text)
         "select-account" => { if serial_of(ask.id) is .Some(s) { select_account(s) } }
@@ -237,8 +238,8 @@ pub fn on_ask(web: gtray.mac.Obj, ask: Ask) needs { gtray.mac.Live, std.Unsafe }
         "account-menu" => { if serial_of(ask.id) is .Some(s) { after(0.0, .AccountMenu(s)) } } // once the page's message is done
         "account-tooltip" => show_tip(ask.text, ask.y)
         "account-tooltip-hide" => hide_tip()
-        "donate" => gtray.mac.open_external(DONATION_URL)
-        "open-app" => { if gtray.route.App.from_key(ask.id) is .Some(app) { open_app(app) } }
+        "donate" => bloodtray.mac.open_external(DONATION_URL)
+        "open-app" => { if bloodtray.route.App.from_key(ask.id) is .Some(app) { open_app(app) } }
         "select-tab" => select_tab(ask.id)
         "close-tab" => close_tab(ask.id)
         "update-open" => { if look({ w => w.app.update.clone() }) is .Some(v) { show_update(v) } }
@@ -263,7 +264,7 @@ pub fn on_ask(web: gtray.mac.Obj, ask: Ask) needs { gtray.mac.Live, std.Unsafe }
             refresh_settings()
         }
         "test-notification" => {
-            notify("GTray", "", "Notifications are working. New mail will show up like this.", "", "")
+            notify("BloodTray", "", "Notifications are working. New mail will show up like this.", "", "")
         }
         "find-query" => find(ask.text)
         "find-step" => find_step(ask.on)
@@ -273,7 +274,7 @@ pub fn on_ask(web: gtray.mac.Obj, ask: Ask) needs { gtray.mac.Live, std.Unsafe }
 }
 
 /// A page asked for its state: it loaded, or reloaded after its process died.
-priv fn on_page_ready(name: str) needs { gtray.mac.Live, std.Unsafe } {
+priv fn on_page_ready(name: str) needs { bloodtray.mac.Live, std.Unsafe } {
     match name {
         "state" => refresh()
         "settings-state" => refresh_settings()
@@ -282,19 +283,19 @@ priv fn on_page_ready(name: str) needs { gtray.mac.Live, std.Unsafe } {
 }
 
 /// The page's message arrives a moment after the mouse went down: by now a click may be over.
-priv fn drag_window() needs { gtray.mac.Mac } {
-    if gtray.mac.Mac.pressed_buttons(gtray.mac.Mac.event_cls()) & 1 == 0 { return }
-    if gtray.mac.Mac.current_event(gtray.mac.app()) is .Some(e) { gtray.mac.Mac.drag(look() { w => w.window }, e) }
+priv fn drag_window() needs { bloodtray.mac.Mac } {
+    if bloodtray.mac.Mac.pressed_buttons(bloodtray.mac.Mac.event_cls()) & 1 == 0 { return }
+    if bloodtray.mac.Mac.current_event(bloodtray.mac.app()) is .Some(e) { bloodtray.mac.Mac.drag(look() { w => w.window }, e) }
 }
 
 /// Follows the "Double-click a window's title bar to" system setting.
-priv fn title_bar_double_click() needs { gtray.mac.Mac } {
+priv fn title_bar_double_click() needs { bloodtray.mac.Mac } {
     let window = look() { w => w.window }
-    let choice = gtray.mac.text(gtray.mac.Mac.default_string(gtray.mac.Mac.defaults(gtray.mac.Mac.defaults_cls()), gtray.mac.ns("AppleActionOnDoubleClick")))
+    let choice = bloodtray.mac.text(bloodtray.mac.Mac.default_string(bloodtray.mac.Mac.defaults(bloodtray.mac.Mac.defaults_cls()), bloodtray.mac.ns("AppleActionOnDoubleClick")))
     match choice {
-        "Minimize" => gtray.mac.Mac.miniaturize(window, .None)
+        "Minimize" => bloodtray.mac.Mac.miniaturize(window, .None)
         "None" => {}
-        _ => gtray.mac.Mac.zoom(window, .None)
+        _ => bloodtray.mac.Mac.zoom(window, .None)
     }
 }
 
@@ -307,33 +308,33 @@ pub enum Later {
     /// Reads the feed soon after a title change, if no newer change came.
     Activity { serial: u64, turn: u64 }
     /// Looks for the profile photo, `tries` more times.
-    Photo { web: gtray.mac.Obj, tries: u64 }
+    Photo { web: bloodtray.mac.Obj, tries: u64 }
     /// Looks for Google's "browser may not be secure" page, `tries` more times.
-    Blocked { web: gtray.mac.Obj, tries: u64 }
-    CloseWindow { window: gtray.mac.Obj }
+    Blocked { web: bloodtray.mac.Obj, tries: u64 }
+    CloseWindow { window: bloodtray.mac.Obj }
     AccountMenu { serial: u64 }
     ChromeQuit { tries: u64 }
     PlaceButtons
 }
 
-pub fn after(seconds: f64, what: Later, repeats: bool = false) needs { gtray.mac.Live, std.Unsafe } {
-    let block = gtray.mac.Mac.timer_block() { _ => on_later(what) }
+pub fn after(seconds: f64, what: Later, repeats: bool = false) needs { bloodtray.mac.Live, std.Unsafe } {
+    let block = bloodtray.mac.Mac.timer_block() { _ => on_later(what) }
     defer objc.block_release(move block)
-    let _ = gtray.mac.Mac.timer(gtray.mac.Mac.timer_cls(), seconds, repeats, block)
+    let _ = bloodtray.mac.Mac.timer(bloodtray.mac.Mac.timer_cls(), seconds, repeats, block)
 }
 
-priv fn on_later(what: Later) needs { gtray.mac.Live, std.Unsafe } {
+priv fn on_later(what: Later) needs { bloodtray.mac.Live, std.Unsafe } {
     match what {
         .Poll => poll_due(false)
         .CheckUpdates => { if look({ w => w.app.config.update_check }) { check_updates(false) } }
         .SmokeDone => {
             let _ = try std.sys.Stdio.write_out("SMOKE_OK\n")
-            gtray.mac.Mac.terminate(gtray.mac.app(), .None)
+            bloodtray.mac.Mac.terminate(bloodtray.mac.app(), .None)
         }
         .Activity { serial, turn } => on_activity(serial, turn)
         .Photo { web, tries } => look_for_photo(web, tries)
         .Blocked { web, tries } => look_for_block(web, tries)
-        .CloseWindow(window) => { if look({ w => w.popups.any({ p => p.window == window }) }) { gtray.mac.Mac.close(window) } }
+        .CloseWindow(window) => { if look({ w => w.popups.any({ p => p.window == window }) }) { bloodtray.mac.Mac.close(window) } }
         .AccountMenu(serial) => show_account_menu(serial)
         .ChromeQuit(tries) => wait_for_chrome(tries)
         .PlaceButtons => place_window_buttons()

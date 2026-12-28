@@ -16,7 +16,6 @@ on:
 
 permissions:
   contents: write
-  actions: write # to dispatch the Pages deploy after committing version.json
 
 env:
   BLOOD_VERSION: 0.0.26
@@ -61,26 +60,26 @@ jobs:
           rm "$RUNNER_TEMP/cert.p12"
           IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | awk '/Developer ID Application/ {print $2; exit}')"
           test -n "$IDENTITY"
-          echo "GTRAY_SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+          echo "BLOODTRAY_SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
 
       - name: Package .dmg
-        run: blood run gtray.bundle.main -- --dmg
+        run: blood run bloodtray.bundle.main -- --dmg
 
       - name: Notarize (if signed with a certificate)
-        if: ${{ env.GTRAY_SIGN_IDENTITY != '' }}
+        if: ${{ env.BLOODTRAY_SIGN_IDENTITY != '' }}
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          xcrun notarytool submit build/GTray-arm64.dmg --wait \
+          xcrun notarytool submit build/BloodTray-arm64.dmg --wait \
             --apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID"
-          xcrun stapler staple build/GTray-arm64.dmg
+          xcrun stapler staple build/BloodTray-arm64.dmg
 
       - uses: actions/upload-artifact@v4
         with:
           name: mac-dmg
-          path: build/GTray-arm64.dmg
+          path: build/BloodTray-arm64.dmg
           if-no-files-found: error
 
   publish:
@@ -98,6 +97,8 @@ jobs:
         run: |
           cd release
           shasum -a 256 * > checksums.txt
+          # What the in-app update check reads from the latest release
+          printf '{ "version": "%s" }\n' "${GITHUB_REF_NAME#v}" > version.json
           cat checksums.txt
 
       - name: Publish GitHub Release
@@ -105,24 +106,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" release/* \
-            --title "GTray $GITHUB_REF_NAME" \
+            --title "BloodTray $GITHUB_REF_NAME" \
             --generate-notes
-
-      # The in-app update check reads gtray.app/version.json; committing it to
-      # main under landing/ triggers the Pages deploy that publishes it.
-      - name: Publish version.json for the in-app update check
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git fetch origin main
-          git checkout main
-          printf '{ "version": "%s" }\n' "$VERSION" > landing/version.json
-          git add landing/version.json
-          git commit -m "Point version.json at $VERSION for the update check"
-          git push origin main
-          # Pushes made with GITHUB_TOKEN don't trigger other workflows
-          # (anti-recursion), so the Pages deploy must be dispatched explicitly
-          gh workflow run pages.yml --ref main

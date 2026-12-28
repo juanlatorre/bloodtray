@@ -1,8 +1,10 @@
-# GTray
+# BloodTray
 
 macOS app that **wraps Gmail web**: several Gmail inboxes in one window, with
 the web experience intact and unread counters always visible in the Dock.
-Personal use; open source, with possible future monetization as a mini-app.
+A fork of [GTray](https://github.com/MatiasSanchezCabrera/gtray) by Matías
+Sánchez Cabrera, rewritten from Electron to Blood. The design, the icon and the
+`ui/` pages come from there: keep the credits in `README.md`.
 
 Not a mail client of its own: it is a wrapper around `mail.google.com` with an
 account sidebar. Each inbox keeps its session isolated.
@@ -21,10 +23,10 @@ account sidebar. Each inbox keeps its session isolated.
 ```sh
 blood check src                       # types, ownership, effects
 blood test src/                       # unit tests
-blood run gtray.main                  # run from source (no notifications: those need the .app)
-blood run gtray.bundle.main           # build and sign build/GTray.app
-blood run gtray.bundle.main -- --dmg  # also build/GTray-arm64.dmg
-build/GTray.app/Contents/MacOS/GTray --smoke   # start, print SMOKE_OK, quit
+blood run bloodtray.main                   # run from source (no notifications: those need the .app)
+blood run bloodtray.bundle.main            # build and sign build/BloodTray.app
+blood run bloodtray.bundle.main -- --dmg   # also build/BloodTray-arm64.dmg
+build/BloodTray.app/Contents/MacOS/BloodTray --smoke # start, print SMOKE_OK, quit
 ```
 
 The version lives in `package.blood` and in `VERSION` (`src/shell.blood`); a
@@ -37,10 +39,10 @@ first to the front and exits. These variables isolate a test copy:
 
 | Variable | Replaces |
 |---|---|
-| `GTRAY_USER_DATA` | `~/Library/Application Support/GTray-Blood` (config, lock, logs) |
-| `GTRAY_UI` | the `ui/` folder |
-| `GTRAY_DOWNLOADS` | `~/Downloads` |
-| `GTRAY_INBOX_URL`, `GTRAY_FEED_URL`, `GTRAY_UPDATE_URL` | Gmail, its feed and `version.json`, to test against a local server |
+| `BLOODTRAY_USER_DATA` | `~/Library/Application Support/BloodTray` (config, lock, logs) |
+| `BLOODTRAY_UI` | the `ui/` folder |
+| `BLOODTRAY_DOWNLOADS` | `~/Downloads` |
+| `BLOODTRAY_INBOX_URL`, `BLOODTRAY_FEED_URL`, `BLOODTRAY_UPDATE_URL` | Gmail, its feed and `version.json`, to test against a local server |
 
 Web sessions are not in that folder: WebKit keeps them per app, under
 `~/Library/WebKit`, keyed by account id.
@@ -60,7 +62,7 @@ src/
   chrome.blood    Chrome sign-in fallback (the process and the steps)
   hub.blood       every callback Cocoa makes, on one delegate class
   mac.blood       bindings to AppKit, WebKit, Foundation, UserNotifications
-  bundle.blood    packages build/GTray.app and the .dmg
+  bundle.blood    packages build/BloodTray.app and the .dmg
   -- no Cocoa below this line, covered by the *_tests.blood files --
   state.blood     config + counters + tabs, and what the sidebar shows
   config.blood    config.json
@@ -72,11 +74,9 @@ src/
   journal.blood   log of imported sessions
 ui/               the app's pages, plus the scripts injected into web pages
 scripts/whiten-icon.cjs   generates assets/icon.png from the source (see assets/README.md)
-landing/                  gtray.app website (static HTML/CSS/JS, no build step)
 .github/workflows/
   release.yml             v* tag -> test, .dmg, checksums -> GitHub Release
                           (signs/notarizes only if the Apple secrets exist)
-  pages.yml               deploys landing/ to GitHub Pages on push to main
 ```
 
 ### How it works (non-obvious parts)
@@ -101,7 +101,7 @@ landing/                  gtray.app website (static HTML/CSS/JS, no build step)
   the place to reinforce.
 
 - **Chrome sign-in fallback (experimental):** when the embedded login hits
-  Google's block, GTray offers to launch a REAL Chrome with a fresh throwaway
+  Google's block, BloodTray offers to launch a REAL Chrome with a fresh throwaway
   profile (`chrome.blood`); the user signs in there and the Google session
   cookies are imported into the account's data store (validated first). All
   local. Durability of imported sessions is tracked by `journal.blood`
@@ -139,25 +139,9 @@ landing/                  gtray.app website (static HTML/CSS/JS, no build step)
   with `scripts/whiten-icon.cjs` (rounded crop + black→white if needed) which
   generates the icns/png. See `assets/README.md`.
 
-- **Landing assets are copies:** `landing/icon.png` is a copy of
-  `assets/icon-512.png` and `landing/lexend.woff2` a copy of the sidebar font.
-  If the app icon or font ever changes, re-copy them by hand or the website
-  drifts out of sync.
-
-- **Landing is bilingual:** `landing/es/index.html` (gtray.app/es) is a
-  translated copy of `landing/index.html` — same markup/CSS, texts in neutral
-  Latin American Spanish. Any copy or design change to one page must be
-  replicated in the other. Both declare `hreflang` and link to each other from
-  the header. The same applies to the legal pages: `privacy.html` and
-  `terms.html` exist in both languages (gtray.app/privacy, /terms, /es/privacy,
-  /es/terms — GitHub Pages serves them extensionless) and each EN/ES pair must
-  stay in sync. The privacy policy's update-check description must match the
-  README's.
-
 ## Conventions
 
 - **Everything in English**: code comments, commit messages, UI copy and docs.
-  Commits end with `Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>`.
 - Logic that needs no Cocoa goes in a module without Cocoa, with tests beside it.
 - The pages in `ui/` were designed in Chromium and must keep that look in WebKit:
   name the font of every button (WebKit's default is another one), and check

@@ -2,8 +2,8 @@
 // handler.
 ;(() => {
   const post = (message) =>
-    window.webkit.messageHandlers.gtrayPage.postMessage(JSON.stringify(message))
-  document.addEventListener('gtray-print', () => post({ op: 'print' }))
+    window.webkit.messageHandlers.bloodtrayPage.postMessage(JSON.stringify(message))
+  document.addEventListener('bloodtray-print', () => post({ op: 'print' }))
   // What the pointer is on, for the app's additions to WebKit's right-click menu
   window.addEventListener(
     'contextmenu',

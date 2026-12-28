@@ -1,50 +1,42 @@
-# GTray
+# BloodTray
 
-[![Downloads](https://img.shields.io/github/downloads/MatiasSanchezCabrera/gtray/total?label=downloads)](https://github.com/MatiasSanchezCabrera/gtray/releases)
-[![Latest release](https://img.shields.io/github/v/release/MatiasSanchezCabrera/gtray?label=latest)](https://github.com/MatiasSanchezCabrera/gtray/releases/latest)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue)](./LICENSE)
+
+> A fork of **[GTray](https://github.com/MatiasSanchezCabrera/gtray)** by
+> [Matías Sánchez Cabrera](https://github.com/MatiasSanchezCabrera), rewritten
+> from Electron and TypeScript to [Blood](https://github.com/anomalyco/blood).
+> The idea, the design and the icon are his. See [Credits](#credits).
 
 All your Gmail inboxes in a single macOS app, with the web experience intact
 and your unread count always visible in the Dock.
 
-GTray is not a mail client: it is a lightweight wrapper around
+BloodTray is not a mail client: it is a lightweight wrapper around
 `mail.google.com`. Each account lives in its own isolated session (log in once
 and it sticks), you switch inboxes with `⌘1…⌘9`, and the Dock badge adds up
 the unread mail of every account even when the window is closed.
 
-**Download:** [Releases](https://github.com/MatiasSanchezCabrera/gtray/releases/latest) ·
-**Website:** [gtray.app](https://gtray.app) ·
-**Support:** [Ko-fi](https://ko-fi.com/gtray)
+Requires macOS 15+ on Apple Silicon. It runs on the system's own WebKit, so the
+app is under 3 MB. For Windows, or a version that has been in use for longer, get
+the original [GTray](https://gtray.app).
 
-> Requires macOS 15+ on Apple Silicon. Written in
-> [Blood](https://github.com/anomalyco/blood) on top of the system's own WebKit,
-> so the app is under 3 MB. There is no Windows version.
-
-## Why
-
-GTray is built around three simple principles:
-
-1. I don't want to check my inbox from a browser tab.
-2. Gmail's web experience is just fine — no need to reinvent it.
-3. I want to know which account needs my attention at a glance, straight
-   from the Dock.
+There are no releases to download yet: [build it from source](#development).
 
 ## Why you can trust it
 
 An app that asks you to log into your Gmail deserves skepticism. That's why
-GTray is open source and downloads come only from GitHub Releases (built by
-GitHub Actions from this code, with published checksums):
+BloodTray is open source:
 
 - **Your sessions never leave your Mac.** Each account uses an isolated
   WebKit data store on your disk, just like a browser profile. There are no
-  GTray servers; there is no telemetry.
+  BloodTray servers; there is no telemetry.
 - **No OAuth, no API permissions.** Counters are read from Gmail's Atom feed
-  (`mail.google.com/mail/feed/atom`) with your own cookies. GTray never sees
+  (`mail.google.com/mail/feed/atom`) with your own cookies. BloodTray never sees
   your password: the login happens on Google's real page.
 - **Auditable.** All the code is in this repo, and every request the app itself
   makes goes to Google — with one exception you control: a daily update check
-  fetches `gtray.app/version.json` (a plain GET, no identifiers, no cookies).
-  Turn it off in **GTray → Check for Updates Automatically**.
+  fetches `version.json` from this repo's latest release on GitHub (a plain GET,
+  no identifiers, no cookies).
+  Turn it off in **BloodTray → Check for Updates Automatically**.
 
 ## Features
 
@@ -70,16 +62,15 @@ curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version 0.0.26
 ```
 
 ```sh
-blood check src                       # types, ownership, effects
-blood test src/                       # unit tests
-blood run gtray.bundle.main           # builds and signs build/GTray.app
-open build/GTray.app
-blood run gtray.bundle.main -- --dmg  # also build/GTray-arm64.dmg
+blood check src                              # types, ownership, effects
+blood test src/                              # unit tests
+blood run bloodtray.bundle.main            # builds and signs build/BloodTray.app
+open build/BloodTray.app
+blood run bloodtray.bundle.main -- --dmg   # also build/BloodTray-arm64.dmg
 ```
 
-Coming from the Electron version (0.6 and earlier): this app keeps its data in
-its own folder, so you sign in to each account once more. Both can be installed
-and open at the same time.
+Coming from GTray: BloodTray keeps its data in its own folder, so you sign in to
+each account once more. Both can be installed and open at the same time.
 
 Architecture, decisions and non-obvious details: [`CLAUDE.md`](./CLAUDE.md).
 Pending improvements: [`BACKLOG.md`](./BACKLOG.md).
@@ -91,22 +82,43 @@ upload it to the Release with its checksums.
 
 ## A note on Google login
 
-Google blocks embedded browsers at login. GTray runs the same WebKit engine as
+Google blocks embedded browsers at login. BloodTray runs the same WebKit engine as
 Safari and presents itself as the Safari version of your Mac (see
 `src/views.blood`). This is the most fragile part of the project: if Google
 hardens its detection, it may break until the app is updated. If Google blocks
-the embedded sign-in, GTray offers an experimental fallback: it opens a real
+the embedded sign-in, BloodTray offers an experimental fallback: it opens a real
 Google Chrome window with a fresh throwaway profile for you to sign in, then
 brings that session into the app. Everything stays on your machine — no servers
 involved.
 
-## Support
+## Credits
 
-If GTray makes your day a little easier, consider
-[supporting its development with a beer 🍺](https://ko-fi.com/gtray).
-It keeps the updates coming.
+- **[GTray](https://github.com/MatiasSanchezCabrera/gtray)**, by Matías Sánchez
+  Cabrera: the original app. BloodTray keeps its concept, features, visual
+  design, icon and interface pages, and this repo keeps its commit history. The
+  "Support this app 🍺" button goes to
+  [his Ko-fi](https://ko-fi.com/matias_sanchez): if you like the app, support him.
+- **[Blood](https://github.com/anomalyco/blood)**, by anomalyco: the language
+  it is written in, and the `objc` package it uses to talk to macOS.
+- **[Lexend](https://github.com/googlefonts/lexend)**: the font of the sidebar,
+  under the [SIL Open Font License](./ui/lexend-OFL.txt).
+
+### What changed from GTray
+
+Forked from GTray 0.6.0 and modified in December 2026:
+
+- The Electron/TypeScript code was replaced by a native macOS app in Blood, on
+  WebKit instead of Chromium. The rewrite was done with Claude.
+- Renamed to BloodTray, with its own app identifier, data folder and update check.
+- Removed the Windows build and the gtray.app website.
+
+BloodTray is an independent project. It is not endorsed by or affiliated with
+GTray's author, and it is not affiliated with Google. Gmail and the other Google
+product names and logos are trademarks of Google LLC. Please report problems with
+this version here, not to GTray.
 
 ## License
 
-[GPL-3.0](./LICENSE). You may use, study, modify and redistribute the code;
-any redistribution must keep this same license and publish its source code.
+[GPL-3.0](./LICENSE), the same license as GTray. You may use, study, modify and
+redistribute the code; any redistribution must keep this same license and publish
+its source code. The original work is copyright of Matías Sánchez Cabrera.

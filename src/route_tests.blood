@@ -1,56 +1,56 @@
-namespace gtray.route_tests
+namespace bloodtray.route_tests
 
 test "Google hosts stay in place, look-alikes do not" {
     for url in ["https://mail.google.com/mail/u/0/", "https://accounts.google.com.ar/x", "https://www.google.co.uk/", "https://google.de/", "https://accounts.youtube.com/a", "https://ssl.gstatic.com/x", "https://a.googleusercontent.com/f"] {
-        assert gtray.route.is_google(url) && gtray.route.stays(url)
+        assert bloodtray.route.is_google(url) && bloodtray.route.stays(url)
     }
     for url in ["https://google.evil.com/", "https://notgoogle.com/", "https://google.com.evil.org/", "https://mail.google.com.evil.com/", "https://evilyoutube.com/", "mailto:a@google.com", "not a url", "file:///etc/google.com"] {
-        assert !gtray.route.is_google(url) && !gtray.route.stays(url)
+        assert !bloodtray.route.is_google(url) && !bloodtray.route.stays(url)
     }
-    assert gtray.route.stays("") && gtray.route.stays("about:blank") && gtray.route.stays("blob:https://mail.google.com/1")
+    assert bloodtray.route.stays("") && bloodtray.route.stays("about:blank") && bloodtray.route.stays("blob:https://mail.google.com/1")
 }
 
 test "the redirector is unwrapped" {
-    assert gtray.route.unwrap("https://www.google.com/url?q=https%3A%2F%2Fexample.com%2Fa%3Fb%3D1&sa=D") == "https://example.com/a?b=1"
-    assert gtray.route.unwrap("https://www.google.com/url?sa=t&url=https://example.org/") == "https://example.org/"
-    assert gtray.route.unwrap("https://www.google.com/url?sa=t") == "https://www.google.com/url?sa=t"
-    assert gtray.route.unwrap("https://evil.com/url?q=https://example.com") == "https://evil.com/url?q=https://example.com"
-    assert gtray.route.unwrap("nonsense") == "nonsense"
+    assert bloodtray.route.unwrap("https://www.google.com/url?q=https%3A%2F%2Fexample.com%2Fa%3Fb%3D1&sa=D") == "https://example.com/a?b=1"
+    assert bloodtray.route.unwrap("https://www.google.com/url?sa=t&url=https://example.org/") == "https://example.org/"
+    assert bloodtray.route.unwrap("https://www.google.com/url?sa=t") == "https://www.google.com/url?sa=t"
+    assert bloodtray.route.unwrap("https://evil.com/url?q=https://example.com") == "https://evil.com/url?q=https://example.com"
+    assert bloodtray.route.unwrap("nonsense") == "nonsense"
 }
 
 test "documents map to their editor" {
-    assert gtray.route.doc_app("https://docs.google.com/document/d/1a/edit") == .Some(.Docs)
-    assert gtray.route.doc_app("https://docs.google.com/spreadsheets/d/1a/edit#gid=0") == .Some(.Sheets)
-    assert gtray.route.doc_app("https://docs.google.com/presentation/d/1a") == .Some(.Slides)
-    assert gtray.route.doc_app("https://docs.google.com/forms/d/1a") is .None
-    assert gtray.route.doc_app("https://example.com/document/d/1a") is .None
-    assert gtray.route.doc_id("https://docs.google.com/document/d/1a_B-c/edit?x#y") == .Some("/d/1a_B-c")
-    assert gtray.route.doc_id("https://docs.google.com/document/u/0/d/zz?x") == .Some("/d/zz")
-    assert gtray.route.doc_id("https://docs.google.com/document/") is .None && gtray.route.doc_id("https://x/d/?q") is .None
+    assert bloodtray.route.doc_app("https://docs.google.com/document/d/1a/edit") == .Some(.Docs)
+    assert bloodtray.route.doc_app("https://docs.google.com/spreadsheets/d/1a/edit#gid=0") == .Some(.Sheets)
+    assert bloodtray.route.doc_app("https://docs.google.com/presentation/d/1a") == .Some(.Slides)
+    assert bloodtray.route.doc_app("https://docs.google.com/forms/d/1a") is .None
+    assert bloodtray.route.doc_app("https://example.com/document/d/1a") is .None
+    assert bloodtray.route.doc_id("https://docs.google.com/document/d/1a_B-c/edit?x#y") == .Some("/d/1a_B-c")
+    assert bloodtray.route.doc_id("https://docs.google.com/document/u/0/d/zz?x") == .Some("/d/zz")
+    assert bloodtray.route.doc_id("https://docs.google.com/document/") is .None && bloodtray.route.doc_id("https://x/d/?q") is .None
 }
 
 test "popups are routed" {
-    assert gtray.route.popup("", true) is .Window && gtray.route.popup("about:blank", true) is .Window
-    assert gtray.route.popup("https://mail.google.com/mail/u/0/?view=btop", true) is .Window
-    assert gtray.route.popup("https://accounts.google.com/signin", false) is .Window
-    assert gtray.route.popup("https://mail-attachment.googleusercontent.com/a", true) is .Window
-    assert gtray.route.popup("https://www.google.com/url?q=https://meet.google.com/abc", true) == .Meet { url: "https://meet.google.com/abc" }
+    assert bloodtray.route.popup("", true) is .Window && bloodtray.route.popup("about:blank", true) is .Window
+    assert bloodtray.route.popup("https://mail.google.com/mail/u/0/?view=btop", true) is .Window
+    assert bloodtray.route.popup("https://accounts.google.com/signin", false) is .Window
+    assert bloodtray.route.popup("https://mail-attachment.googleusercontent.com/a", true) is .Window
+    assert bloodtray.route.popup("https://www.google.com/url?q=https://meet.google.com/abc", true) == .Meet { url: "https://meet.google.com/abc" }
     let doc = "https://docs.google.com/document/d/1/edit"
-    assert gtray.route.popup(doc, true) == .Doc { app: .Docs, url: doc.clone() } && gtray.route.popup(doc, false) is .Window
-    assert gtray.route.popup("https://docs.google.com/forms/d/1", true) is .Window
-    assert gtray.route.popup("https://www.youtube.com/watch?v=1", true) == .Browser { url: "https://www.youtube.com/watch?v=1" }
-    assert gtray.route.popup("https://www.google.com/url?q=https://example.com/", true) == .Browser { url: "https://example.com/" }
+    assert bloodtray.route.popup(doc, true) == .Doc { app: .Docs, url: doc.clone() } && bloodtray.route.popup(doc, false) is .Window
+    assert bloodtray.route.popup("https://docs.google.com/forms/d/1", true) is .Window
+    assert bloodtray.route.popup("https://www.youtube.com/watch?v=1", true) == .Browser { url: "https://www.youtube.com/watch?v=1" }
+    assert bloodtray.route.popup("https://www.google.com/url?q=https://example.com/", true) == .Browser { url: "https://example.com/" }
 }
 
 test "only links another app can own are opened" {
-    assert gtray.route.openable("https://example.com") && gtray.route.openable("mailto:a@b.c") && gtray.route.openable("tel:123")
-    assert !gtray.route.openable("file:///Applications/Calculator.app") && !gtray.route.openable("javascript:alert(1)")
-    assert !gtray.route.openable("about:blank") && !gtray.route.openable("nope")
+    assert bloodtray.route.openable("https://example.com") && bloodtray.route.openable("mailto:a@b.c") && bloodtray.route.openable("tel:123")
+    assert !bloodtray.route.openable("file:///Applications/Calculator.app") && !bloodtray.route.openable("javascript:alert(1)")
+    assert !bloodtray.route.openable("about:blank") && !bloodtray.route.openable("nope")
 }
 
 test "app keys round-trip" {
-    for a in gtray.route.APPS {
-        assert gtray.route.App.from_key(a.key()) == .Some(a) && gtray.route.is_google(a.home())
+    for a in bloodtray.route.APPS {
+        assert bloodtray.route.App.from_key(a.key()) == .Some(a) && bloodtray.route.is_google(a.home())
     }
-    assert gtray.route.App.from_key("gmail") is .None
+    assert bloodtray.route.App.from_key("gmail") is .None
 }

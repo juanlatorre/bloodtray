@@ -1,4 +1,4 @@
-namespace gtray.shell
+namespace bloodtray.shell
 
 test "a menu tag carries its command and account" {
     assert command_of(Command.Settings.tag(0)) == .Some((.Settings, 0))
@@ -11,7 +11,7 @@ test "a menu tag carries its command and account" {
 
 test "a download never replaces a file" {
     provide { std.sys.Host } {
-        let dir = std.path.join(std.sys.Env.var("TMPDIR") ?? "/tmp", "gtray-test-${std.sys.Process.pid()}")
+        let dir = std.path.join(std.sys.Env.var("TMPDIR") ?? "/tmp", "bloodtray-test-${std.sys.Process.pid()}")
         std.sys.Fs.make_dir_all(dir)?
         assert free_path(dir, "a.tar.gz") == "$dir/a.tar.gz"
         std.sys.Fs.write("$dir/a.tar.gz", [])?

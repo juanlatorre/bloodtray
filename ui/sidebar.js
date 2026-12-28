@@ -29,7 +29,7 @@ window.tray.onState((state) => {
   updateEl.classList.toggle('hidden', !state.update)
   if (state.update) {
     updateGoEl.textContent = `Update to ${state.update.version}`
-    updateGoEl.title = `GTray ${state.update.version} is available — download or see the release notes`
+    updateGoEl.title = `BloodTray ${state.update.version} is available — download or see the release notes`
   }
 
   accountsEl.textContent = ''

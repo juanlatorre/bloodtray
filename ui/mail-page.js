@@ -4,6 +4,6 @@
 if (location.hostname !== 'accounts.google.com') {
   window.print =
     window === window.top
-      ? () => void document.dispatchEvent(new Event('gtray-print'))
+      ? () => void document.dispatchEvent(new Event('bloodtray-print'))
       : () => void window.open(location.href)
 }
