@@ -1,126 +1,176 @@
+<div align="center">
+
+<img src="docs/icon.png" width="112" alt="">
+
 # BloodTray
 
-[![License](https://img.shields.io/badge/license-GPL--3.0-blue)](./LICENSE)
+**All your Gmail inboxes in one native Mac app. 1.3 MB.**
 
-> Based on **[GTray](https://github.com/MatiasSanchezCabrera/gtray)** by
-> [Matías Sánchez Cabrera](https://github.com/MatiasSanchezCabrera): the idea and
-> the original app are his. Rewritten in
-> [Blood](https://github.com/anomalyco/blood) and redesigned. See
-> [Credits](#credits).
+[![Release](https://img.shields.io/github/v/release/juanlatorre/bloodtray?color=8f1226)](https://github.com/juanlatorre/bloodtray/releases/latest)
+[![macOS 15+](https://img.shields.io/badge/macOS-15%2B%20Apple%20Silicon-8f1226)](#install)
+[![License](https://img.shields.io/badge/license-GPL--3.0-8f1226)](./LICENSE)
 
-All your Gmail inboxes in a single macOS app, with the web experience intact
-and your unread count always visible in the Dock.
+[**Download for Mac**](https://github.com/juanlatorre/bloodtray/releases/latest/download/BloodTray-arm64.dmg) · [Why trust it](#why-you-can-trust-it) · [Build it](#build-from-source) · [Credits](#credits)
 
-BloodTray is not a mail client: it is a lightweight wrapper around
-`mail.google.com`. Each account lives in its own isolated session (log in once
-and it sticks), you switch inboxes with `⌘1…⌘9`, and the Dock badge adds up
-the unread mail of every account even when the window is closed.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/dark.png">
+  <img src="docs/light.png" width="880" alt="BloodTray with four accounts in a dark red sidebar and an inbox on the right">
+</picture>
 
-Requires macOS 15+ on Apple Silicon. It runs on the system's own WebKit, so the
-app is under 3 MB. For Windows, or a version that has been in use for longer, get
-the original [GTray](https://gtray.app).
+<sub>Shown with a sample inbox. In the app, that space is the real Gmail.</sub>
 
-There are no releases to download yet: [build it from source](#development).
+</div>
 
-## Why you can trust it
+BloodTray puts the Gmail website in a Mac window with a sidebar for your
+accounts. Sign in to each one once, switch with `⌘1` to `⌘9`, and see the unread
+total of all of them in the Dock, even with the window closed.
 
-An app that asks you to log into your Gmail deserves skepticism. That's why
-BloodTray is open source:
-
-- **Your sessions never leave your Mac.** Each account uses an isolated
-  WebKit data store on your disk, just like a browser profile. There are no
-  BloodTray servers; there is no telemetry.
-- **No OAuth, no API permissions.** Counters are read from Gmail's Atom feed
-  (`mail.google.com/mail/feed/atom`) with your own cookies. BloodTray never sees
-  your password: the login happens on Google's real page.
-- **Auditable.** All the code is in this repo, and every request the app itself
-  makes goes to Google — with one exception you control: a daily update check
-  fetches `version.json` from this repo's latest release on GitHub (a plain GET,
-  no identifiers, no cookies).
-  Turn it off in **BloodTray → Check for Updates Automatically**.
+It is written in [Blood](https://github.com/anomalyco/blood) on top of the
+WebKit that already comes with macOS, so there is no browser inside the app. It
+is based on [GTray](https://github.com/MatiasSanchezCabrera/gtray) by
+[Matías Sánchez Cabrera](https://github.com/MatiasSanchezCabrera).
 
 ## Features
 
-- Several Gmail accounts in one window, instant switching between inboxes.
-- One sidebar for accounts, their open tabs and the Google apps. Fold it to show
-  only faces and leave more room for the mail.
-- Unread counter in the Dock, updated the moment you read or archive.
-- Real browser behavior: external links open in your default browser, Compose
-  gets its own window, downloads go to ~/Downloads.
-- Closing the window doesn't quit the app: it keeps counting in the
-  background (`⌘Q` to quit).
+- **Every account side by side.** Each one has its own isolated session, and
+  switching is instant.
+- **Unread count in the Dock.** It updates right after you read or archive.
+- **Google apps as tabs.** Calendar, Meet, Drive, Docs, Sheets and Slides open
+  under the account they belong to.
+- **New mail notifications**, on or off for each account.
+- **Links go where you expect.** External links open in your default browser,
+  Compose gets its own window, downloads go to `~/Downloads`.
 
-### Shortcuts
+Fold the sidebar with `⌃⌘S` to keep only the faces:
 
-`⌘1…⌘9` switch inbox · `⌘N` add account · `⌘R` reload · `⌘F` find on page ·
-`⌘+`/`⌘−`/`⌘0` zoom · `⌃⌘S` fold
-the sidebar · two-finger swipe navigates history
+<img src="docs/folded.png" width="640" alt="BloodTray in dark mode with the sidebar folded to account initials">
 
-## Development
+| Shortcut | Action |
+|---|---|
+| `⌘1` to `⌘9` | Switch inbox |
+| `⌘N` | Add an account |
+| `⌘F` | Find on page |
+| `⌘R` | Reload |
+| `⌘+` `⌘−` `⌘0` | Zoom |
+| `⌃⌘S` | Fold the sidebar |
 
-Requires an Apple Silicon Mac, the Command Line Tools
+## Install
+
+1. Download [BloodTray-arm64.dmg](https://github.com/juanlatorre/bloodtray/releases/latest/download/BloodTray-arm64.dmg)
+   and drag BloodTray to Applications.
+2. Open it. macOS will say it can't verify the app, because this build is not
+   notarized by Apple.
+3. Go to **System Settings → Privacy & Security** and click **Open Anyway**. You
+   only do this once.
+
+If you would rather not run an unnotarized app, [build it yourself](#build-from-source).
+
+It needs macOS 15 or later on Apple Silicon. For Windows, use the original
+[GTray](https://gtray.app).
+
+This is the first release, so expect rough edges. Please
+[report what breaks](https://github.com/juanlatorre/bloodtray/issues).
+
+## How it compares to GTray
+
+| | GTray 0.6.0 (Electron) | BloodTray 0.7.0 (Blood) |
+|---|---:|---:|
+| App size | 283 MB | **1.3 MB** |
+| Launch to inbox | 0.48 s | **0.39 s** |
+| Memory, 2 accounts | 178 MB | **112 MB** |
+| CPU time, first 3 s | 1.01 s | **0.69 s** |
+| Speedometer 3.1 (higher is better) | **50.8** | 43.5 |
+
+Medians on one Mac with a game running, using a local test inbox instead of
+Gmail. The real Gmail uses more memory in both apps.
+
+GTray wins on Speedometer because Chromium runs heavy web pages faster than the
+system's WebKit. BloodTray scores the same as an empty WebKit window, so that gap
+comes from the engine and not from the app.
+
+## Why you can trust it
+
+An app that asks you to sign in to Gmail deserves suspicion.
+
+- **Your sessions stay on your Mac.** Each account has its own WebKit data store
+  on disk, like a browser profile. There are no BloodTray servers and no
+  telemetry.
+- **It never handles your password.** You sign in on Google's own page. There is
+  no OAuth app and no API permission to grant.
+- **Unread counts come from Gmail's Atom feed**
+  (`mail.google.com/mail/feed/atom`), read with your own session.
+- **One request goes somewhere other than Google:** a daily check of
+  `version.json` in this repo's latest release, with no identifiers and no
+  cookies. Turn it off in **BloodTray → Check for Updates Automatically**.
+
+### About signing in to Google
+
+Google blocks sign-in from embedded browsers. BloodTray uses the same engine as
+Safari and presents itself as the Safari version on your Mac. This is the most
+fragile part of the project: if Google tightens its checks, sign-in can break
+until the app is updated.
+
+If you get blocked, BloodTray offers an experimental way around it. It opens a
+real Chrome window with a temporary profile, you sign in there, and the session
+is copied into the app. All of it happens on your Mac.
+
+## Build from source
+
+You need an Apple Silicon Mac, the Command Line Tools
 (`xcode-select --install`) and Blood 0.0.26:
 
 ```sh
 curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version 0.0.26
 ```
 
+Then:
+
 ```sh
-blood check src                              # types, ownership, effects
-blood test src/                              # unit tests
-blood run bloodtray.bundle.main            # builds and signs build/BloodTray.app
+git clone https://github.com/juanlatorre/bloodtray
+cd bloodtray
+blood run bloodtray.bundle.main   # builds and signs build/BloodTray.app
 open build/BloodTray.app
+```
+
+Other useful commands:
+
+```sh
+blood check src                            # types, ownership, effects
+blood test src/                            # unit tests
 blood run bloodtray.bundle.main -- --dmg   # also build/BloodTray-arm64.dmg
 ```
 
-Coming from GTray: BloodTray keeps its data in its own folder, so you sign in to
-each account once more. Both can be installed and open at the same time.
-
-Architecture, decisions and non-obvious details: [`CLAUDE.md`](./CLAUDE.md).
-Pending improvements: [`BACKLOG.md`](./BACKLOG.md).
-
-Releases are published with the [`release.yml`](./.github/workflows/release.yml)
-workflow: pushing a `v*` tag makes GitHub Actions test, build and package the
-`.dmg` (signed and notarized if the repo has the certificates configured), and
-upload it to the Release with its checksums.
-
-## A note on Google login
-
-Google blocks embedded browsers at login. BloodTray runs the same WebKit engine as
-Safari and presents itself as the Safari version of your Mac (see
-`src/views.blood`). This is the most fragile part of the project: if Google
-hardens its detection, it may break until the app is updated. If Google blocks
-the embedded sign-in, BloodTray offers an experimental fallback: it opens a real
-Google Chrome window with a fresh throwaway profile for you to sign in, then
-brings that session into the app. Everything stays on your machine — no servers
-involved.
+[`CLAUDE.md`](./CLAUDE.md) explains the architecture and the decisions behind it,
+and [`BACKLOG.md`](./BACKLOG.md) lists what is pending. Pushing a `v*` tag runs
+the tests and publishes a release with its checksums
+([`release.yml`](./.github/workflows/release.yml)).
 
 ## Credits
 
-- **[GTray](https://github.com/MatiasSanchezCabrera/gtray)**, by Matías Sánchez
-  Cabrera: the original app. The concept and the features come from it, and much
-  of the logic here (counters, sign-in fallback, where links open) was ported
-  from its TypeScript. This repo keeps its commit history.
-- **[Blood](https://github.com/anomalyco/blood)**, by anomalyco: the language
-  it is written in, and the `objc` package it uses to talk to macOS.
+- **[GTray](https://github.com/MatiasSanchezCabrera/gtray)** by Matías Sánchez
+  Cabrera is the original app. The concept and the features come from it, and
+  much of the logic here (counters, sign-in fallback, where links open) was
+  ported from its TypeScript. This repo keeps its commit history.
+- **[Blood](https://github.com/anomalyco/blood)** by anomalyco is the language
+  BloodTray is written in, along with the `objc` package it uses to talk to
+  macOS.
 
-### What changed from GTray
+BloodTray started from GTray 0.6.0 and was modified in December 2026:
 
-Started from GTray 0.6.0 and modified in December 2026:
-
-- The Electron/TypeScript code was replaced by a native macOS app in Blood, on
-  WebKit instead of Chromium. The rewrite was done with Claude.
-- New interface and new icon: one sidebar for accounts, tabs and Google apps.
-- Renamed to BloodTray, with its own app identifier, data folder and update check.
-- Removed the Windows build, the gtray.app website and the donation button.
+- The Electron and TypeScript code was replaced by a native macOS app in Blood.
+  The rewrite was done with Claude.
+- It has a new interface, icon and name, and its own app identifier, data folder
+  and update channel. You can have both apps installed; you sign in again in
+  BloodTray.
+- The Windows build, the gtray.app website and the donation button were removed.
 
 BloodTray is an independent project. It is not endorsed by or affiliated with
-GTray's author, and it is not affiliated with Google. Gmail and the other Google
-product names and logos are trademarks of Google LLC. Please report problems with
-this version here, not to GTray.
+GTray's author or Google. Gmail and the other Google product names and logos are
+trademarks of Google LLC. Please report problems with BloodTray here, not to
+GTray.
 
 ## License
 
-[GPL-3.0](./LICENSE), the same license as GTray. You may use, study, modify and
-redistribute the code; any redistribution must keep this same license and publish
-its source code. The original work is copyright of Matías Sánchez Cabrera.
+[GPL-3.0](./LICENSE), the same as GTray. You may use, study, change and
+redistribute it, as long as you keep the license and publish your source. The
+original work is copyright of Matías Sánchez Cabrera.
