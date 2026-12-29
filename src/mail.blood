@@ -127,12 +127,13 @@ pub fn watch_notifications() needs { bloodtray.mac.Mac } {
     if center() is .Some(c) { bloodtray.mac.Mac.set_delegate(c, .Some(look() { w => w.hub })) }
 }
 
-/// Asks macOS for permission. It prompts only the first time.
+/// Asks macOS for permission. It prompts only the first time. Once an app has asked, macOS hides its
+/// Dock badge too unless the badge was part of the request.
 pub fn authorize_notifications() needs { bloodtray.mac.Live, std.Unsafe } {
     let .Some(c) = center() else { return }
     let block = bloodtray.mac.Mac.grant_block() { _, _ => }
     defer objc.once_block_release(move block)
-    bloodtray.mac.Mac.un_authorize(c, 2 | 4, block) // sound and alert
+    bloodtray.mac.Mac.un_authorize(c, 1 | 2 | 4, block) // badge, sound and alert
 }
 
 /// Shows a notification. Clicking it opens `link` in the account named by `id`, when there is one.

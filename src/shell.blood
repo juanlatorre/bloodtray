@@ -5,7 +5,7 @@
 /// moment (`look`, `edit`) and never across a Cocoa call.
 namespace bloodtray.shell
 
-pub const VERSION: str = "0.9.3"
+pub const VERSION: str = "0.9.4"
 
 /// A window a page opened: compose, print, attachment, sign-in, Meet.
 @derive(Copy)
