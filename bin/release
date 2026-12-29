@@ -3,6 +3,9 @@
 # origin/main and uploads what it built. GitHub makes the v* tag along with the release.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# gh would pick the repo this one comes from, when it is a remote too
+GH_REPO=$(git remote get-url origin | sed -E 's#^.*github\.com[:/]##; s#\.git$##')
+export GH_REPO
 
 stop() { echo "bin/release: $1" >&2; exit 1; }
 
