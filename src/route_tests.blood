@@ -48,9 +48,8 @@ test "only links another app can own are opened" {
     assert !bloodtray.route.openable("about:blank") && !bloodtray.route.openable("nope")
 }
 
-test "app keys round-trip" {
+test "every Google app has a page of Google's, a name and icons" {
     for a in bloodtray.route.APPS {
-        assert bloodtray.route.App.from_key(a.key()) == .Some(a) && bloodtray.route.is_google(a.home())
+        assert bloodtray.route.is_google(a.home()) && !a.key().is_empty() && !a.title().is_empty() && !a.symbol().is_empty()
     }
-    assert bloodtray.route.App.from_key("gmail") is .None
 }

@@ -121,10 +121,11 @@ tray.onState((state) => {
   }
 })
 
-for (const [app, name] of Object.entries(APPS)) {
-  const label = `Google ${name}`
-  $('apps').append(named(press(el('button', '', { title: label, 'aria-label': label }, icon(app)), () => tray.openApp(app)), label))
-}
+named(press($('apps'), () => {
+  const box = $('apps').getBoundingClientRect()
+  tray.appsMenu(box.left, box.top)
+}), 'Google apps')
+named(press($('settings'), tray.openSettings), 'Settings')
 press($('add'), tray.addAccount)
 press($('first'), tray.addAccount)
 press($('fold'), tray.toggleCompact)

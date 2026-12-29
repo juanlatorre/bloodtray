@@ -306,6 +306,10 @@ pub extern service Mac {
     @objc("setKeyEquivalentModifierMask:") fn set_modifiers(o: Obj, m: u64)
     @objc("pressedMouseButtons") fn pressed_buttons(o: Obj) -> u64
     @objc("mouseLocation") fn mouse(o: Obj) -> objc.CgPoint
+    @objc("size") fn menu_size(o: Obj) -> objc.CgSize
+    @objc("setPreferredImageVisibility:") fn set_image_visibility(o: Obj, v: i64)
+    @objc("setImage:") fn set_image(o: Obj, i: Option<Obj>)
+    @objc("imageWithSystemSymbolName:accessibilityDescription:") fn symbol(o: Obj, name: Obj, d: Option<Obj>) -> Option<Obj>
     @objc("popUpMenuPositioningItem:atLocation:inView:") fn pop_up(o: Obj, i: Option<Obj>, move p: objc.CgPoint, v: Option<Obj>) -> bool
     @objc_super("willOpenMenu:withEvent:") fn super_will_open(o: Obj, cls: Obj, menu: Obj, event: Obj)
     @objc("setMessageText:") fn set_message(o: Obj, s: Obj)

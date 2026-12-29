@@ -20,11 +20,28 @@ pub fn App.key(a: App) -> str {
     }
 }
 
-pub fn App.from_key(key: str) -> Option<App> {
-    for a in APPS {
-        if a.key() == key { return .Some(a) }
+/// The app's name in the Google apps menu.
+pub fn App.title(a: App) -> str {
+    match a {
+        .Calendar => "Calendar"
+        .Meet => "Meet"
+        .Drive => "Drive"
+        .Docs => "Docs"
+        .Sheets => "Sheets"
+        .Slides => "Slides"
     }
-    .None
+}
+
+/// The app's icon there, by its name among Apple's symbols.
+pub fn App.symbol(a: App) -> str {
+    match a {
+        .Calendar => "calendar"
+        .Meet => "video"
+        .Drive => "externaldrive"
+        .Docs => "doc.text"
+        .Sheets => "tablecells"
+        .Slides => "play.rectangle"
+    }
 }
 
 pub fn App.home(a: App) -> str {

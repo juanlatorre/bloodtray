@@ -5,7 +5,7 @@
 /// moment (`look`, `edit`) and never across a Cocoa call.
 namespace bloodtray.shell
 
-pub const VERSION: str = "0.9.0"
+pub const VERSION: str = "0.9.1"
 
 /// A window a page opened: compose, print, attachment, sign-in, Meet.
 @derive(Copy)
@@ -243,7 +243,8 @@ pub fn on_ask(web: bloodtray.mac.Obj, ask: Ask) needs { bloodtray.mac.Live, std.
         "account-menu" => { if serial_of(ask.id) is .Some(s) { after(0.0, .AccountMenu(s)) } } // once the page's message is done
         "show-name" => show_tip(ask.text, ask.y)
         "hide-name" => hide_tip()
-        "open-app" => { if bloodtray.route.App.from_key(ask.id) is .Some(app) { open_app(app) } }
+        "apps-menu" => after(0.0, .AppsMenu { x: ask.x, y: ask.y })
+        "open-settings" => show_settings()
         "select-tab" => select_tab(ask.id)
         "close-tab" => close_tab(ask.id)
         "update-open" => { if look({ w => w.app.update.clone() }) is .Some(v) { if look({ w => w.app.is_update_ready }) { restart_to_update() } else { show_update(v) } } }
@@ -327,6 +328,7 @@ pub enum Later {
     Blocked { web: bloodtray.mac.Obj, tries: u64 }
     CloseWindow { window: bloodtray.mac.Obj }
     AccountMenu { serial: u64 }
+    AppsMenu { x: f64, y: f64 }
     ChromeQuit { tries: u64 }
     PasskeyTimeout { turn: u64 }
     PlaceButtons
@@ -352,6 +354,7 @@ priv fn on_later(what: Later) needs { bloodtray.mac.Live, std.Unsafe } {
         .Blocked { web, tries } => look_for_block(web, tries)
         .CloseWindow(window) => { if look({ w => w.popups.any({ p => p.window == window }) }) { bloodtray.mac.Mac.close(window) } }
         .AccountMenu(serial) => show_account_menu(serial)
+        .AppsMenu { x, y } => show_apps_menu(x, y)
         .ChromeQuit(tries) => wait_for_chrome(tries)
         .PasskeyTimeout(turn) => { if is_current(turn) { end_passkey(.None) } }
         .PlaceButtons => place_window_buttons()

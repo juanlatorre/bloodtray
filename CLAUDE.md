@@ -57,7 +57,7 @@ src/
   views.blood     web views: tabs, popups, links, permissions, downloads, zoom, photos
   mail.blood      feed polling, notifications, update check
   install.blood   downloads, checks and installs a new version
-  menu.blood      menu bar, account menu, right-click menu, print
+  menu.blood      menu bar, account and Google apps menus, right-click menu, print
   overlays.blood  rail page, tooltip, find bar, settings
   dialogs.blood   sheets, JavaScript alerts, file picker
   passkey.blood   signing in with a phone's passkey: QR sheet, Bluetooth, tunnel
@@ -156,8 +156,8 @@ assets/           icon.svg and the icon.icns made from it
 
 - **Window layout:** the window is a dark red tray and the mail is a white sheet
   resting in it, 8px from the edges with rounded corners. One rail on the left
-  holds the traffic lights, the accounts, the tabs of the active account and the
-  Google apps. Its edge drags (`railWidth` in
+  holds the traffic lights, the accounts, the tabs of the active account and,
+  at the foot, the Google apps (a native menu, `show_apps_menu`) and Settings. Its edge drags (`railWidth` in
   `config.json`, 232px at first), and it folds to 84px with faces only
   (`compact`, ⌃⌘S or dragging it narrow). The limits are in `config.blood`.
   `RAIL_COMPACT` and `EDGE` in `window.blood` must match `ui/tray.css`.

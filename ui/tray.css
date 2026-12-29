@@ -276,13 +276,24 @@ svg {
   min-height: 12px;
 }
 
-#apps {
+#foot {
   flex: none;
   display: flex;
-  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
 }
 
-#apps button,
+#apps {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Nine dots, which are lines without a length */
+#apps path {
+  stroke-width: 2.6;
+}
+
+#settings,
 #fold {
   display: grid;
   place-items: center;
@@ -292,7 +303,7 @@ svg {
   color: var(--tray-ink-soft);
 }
 
-#apps button:hover,
+#settings:hover,
 #fold:hover {
   background: var(--tray-hover);
   color: var(--tray-ink);
@@ -413,10 +424,12 @@ svg {
   padding: 0;
 }
 
+.compact #foot {
+  flex-direction: column;
+}
+
 .compact #apps {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  justify-items: center;
+  align-self: stretch;
 }
 
 .compact #fold {

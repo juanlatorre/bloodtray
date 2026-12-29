@@ -11,9 +11,11 @@ pub enum Command {
     ReloadInbox, RemoveAccount
     OpenLink, SaveImage
     ToggleCompact
+    /// One of `route.APPS`, by its place there instead of an account.
+    OpenApp
 }
 
-const COMMANDS: [Command; 27] = [
+const COMMANDS: [Command; 28] = [
     .Settings, .CheckUpdates, .ToggleUpdates
     .AddAccount, .Print, .ChromeSignIn, .RemoveImported, .ImportLog, .Close
     .Find, .ZoomIn, .ZoomOut, .ActualSize, .Back, .Forward, .Reload, .ForceReload, .OpenInBrowser, .DevTools
@@ -21,6 +23,7 @@ const COMMANDS: [Command; 27] = [
     .ReloadInbox, .RemoveAccount
     .OpenLink, .SaveImage
     .ToggleCompact
+    .OpenApp
 ]
 
 /// More than there are commands: a tag is `serial * TAG_BASE + command`.
@@ -228,6 +231,21 @@ priv fn show_account_menu(serial: u64) needs { bloodtray.mac.Mac } {
     let _ = bloodtray.mac.Mac.pop_up(m, .None, bloodtray.mac.Mac.mouse(bloodtray.mac.Mac.event_cls()), .None)
 }
 
+/// The Google apps, above the sidebar's button for them. `x` and `y` are its top left corner.
+priv fn show_apps_menu(x: f64, y: f64) needs { bloodtray.mac.Mac } {
+    hide_tip()
+    let m = new_menu("Google Apps")
+    for i in 0..bloodtray.route.APPS.len() {
+        let app = bloodtray.route.APPS[i]
+        let item = add(m, app.title(), .OpenApp, "", 0, i)
+        bloodtray.mac.Mac.set_image(item, bloodtray.mac.Mac.symbol(bloodtray.mac.Mac.image_cls(), bloodtray.mac.ns(app.symbol()), .None))
+        // From macOS 27 on, menus hide icons unless told otherwise
+        if bloodtray.mac.Mac.responds(item, bloodtray.mac.Mac.sel(c"setPreferredImageVisibility:")) { bloodtray.mac.Mac.set_image_visibility(item, 1) }
+    }
+    let top = y - bloodtray.mac.Mac.menu_size(m).height - 6.0
+    let _ = bloodtray.mac.Mac.pop_up(m, .None, objc.CgPoint { x, y: top }, .Some(look() { w => w.rail }))
+}
+
 /// Fits WebKit's right-click menu to the app: links go to the browser, images to ~/Downloads, and
 /// what would need a window or a tab of its own goes away.
 pub fn on_context_menu(web: bloodtray.mac.Obj, menu: bloodtray.mac.Obj) needs { bloodtray.mac.Mac } {
@@ -269,6 +287,7 @@ pub fn on_command(c: Command, serial: u64) needs { bloodtray.mac.Live, std.Unsaf
             refresh_settings()
         }
         .ToggleCompact => toggle_compact()
+        .OpenApp => { if serial < bloodtray.route.APPS.len() { open_app(bloodtray.route.APPS[serial]) } }
         .AddAccount => {
             show_window()
             add_account()

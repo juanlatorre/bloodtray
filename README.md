@@ -35,8 +35,9 @@ is based on [GTray](https://github.com/MatiasSanchezCabrera/gtray) by
 - **Every account side by side.** Each one has its own isolated session, and
   switching is instant.
 - **Unread count in the Dock.** It updates right after you read or archive.
-- **Google apps as tabs.** Calendar, Meet, Drive, Docs, Sheets and Slides open
-  under the account they belong to.
+- **Google apps as tabs.** Calendar, Meet, Drive, Docs, Sheets and Slides are in
+  one menu at the bottom of the sidebar, and open under the account they belong
+  to.
 - **Passkeys.** Scan a code with your iPhone or Android phone and sign in with
   the passkey you already have.
 - **New mail notifications**, on or off for each account.
