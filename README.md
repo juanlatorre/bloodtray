@@ -77,8 +77,9 @@ It needs macOS 15 or later on Apple Silicon. For Windows, use the original
 From 0.9.0 on, BloodTray updates itself. If you have an older version, download
 the new one by hand one last time.
 
-This is a young project, so expect rough edges. Please
-[report what breaks](https://github.com/juanlatorre/bloodtray/issues).
+This is a young project, so expect rough edges. Please report what breaks with
+**Help → Report an Issue…** in the app, or
+[on GitHub](https://github.com/juanlatorre/bloodtray/issues/new?template=problem.yml).
 
 ## How it compares to GTray
 

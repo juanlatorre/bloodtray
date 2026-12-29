@@ -13,9 +13,10 @@ pub enum Command {
     ToggleCompact
     /// One of `route.APPS`, by its place there instead of an account.
     OpenApp
+    ReportIssue
 }
 
-const COMMANDS: [Command; 28] = [
+const COMMANDS: [Command; 29] = [
     .Settings, .CheckUpdates, .ToggleUpdates
     .AddAccount, .Print, .ChromeSignIn, .RemoveImported, .ImportLog, .Close
     .Find, .ZoomIn, .ZoomOut, .ActualSize, .Back, .Forward, .Reload, .ForceReload, .OpenInBrowser, .DevTools
@@ -24,6 +25,7 @@ const COMMANDS: [Command; 28] = [
     .OpenLink, .SaveImage
     .ToggleCompact
     .OpenApp
+    .ReportIssue
 ]
 
 /// More than there are commands: a tag is `serial * TAG_BASE + command`.
@@ -209,6 +211,10 @@ priv fn build_menu() needs { bloodtray.mac.Mac } {
     add_standard(m, "Bring All to Front", c"arrangeInFront:")
     bloodtray.mac.Mac.set_windows_menu(app, m)
 
+    let m = add_submenu(bar, "Help")
+    let _ = add(m, "Report an Issue…", .ReportIssue)
+    bloodtray.mac.Mac.set_help_menu(app, m)
+
     bloodtray.mac.Mac.set_main_menu(app, bar)
 }
 
@@ -229,6 +235,12 @@ priv fn show_account_menu(serial: u64) needs { bloodtray.mac.Mac } {
     add_line(m)
     let _ = add(m, "Remove Account…", .RemoveAccount, "", 0, serial)
     let _ = bloodtray.mac.Mac.pop_up(m, .None, bloodtray.mac.Mac.mouse(bloodtray.mac.Mac.event_cls()), .None)
+}
+
+/// Opens GitHub's form in the browser.
+pub fn report_issue() needs { bloodtray.mac.Mac } {
+    let system = bloodtray.mac.Mac.system_version(bloodtray.mac.Mac.process_info(bloodtray.mac.Mac.process_info_cls()))
+    bloodtray.mac.open_external(bloodtray.route.issue_url(VERSION, bloodtray.mac.text(.Some(system))))
 }
 
 /// The Google apps, above the sidebar's button for them. `x` and `y` are its top left corner.
@@ -287,6 +299,7 @@ pub fn on_command(c: Command, serial: u64) needs { bloodtray.mac.Live, std.Unsaf
             refresh_settings()
         }
         .ToggleCompact => toggle_compact()
+        .ReportIssue => report_issue()
         .OpenApp => { if serial < bloodtray.route.APPS.len() { open_app(bloodtray.route.APPS[serial]) } }
         .AddAccount => {
             show_window()

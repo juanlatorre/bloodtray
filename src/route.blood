@@ -174,3 +174,13 @@ pub fn openable(url: str) -> bool {
         _ => true
     }
 }
+
+/// GitHub's form for reporting a problem, with the versions filled in. `system` is how macOS names
+/// its own, in the person's language: `Version 27.2 (Build 26C101)`.
+pub fn issue_url(version: str, system: str) -> str {
+    let macos = ""
+    for word in system.split(" ") {
+        if macos.is_empty() && bloodtray.updates.is_version(word) { macos = word.clone() }
+    }
+    "https://github.com/juanlatorre/bloodtray/issues/new?template=problem.yml&version=$version&macos=$macos"
+}

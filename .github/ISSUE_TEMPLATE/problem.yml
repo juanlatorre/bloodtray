@@ -1,0 +1,37 @@
+# BloodTray opens this form and fills in "version" and "macos" by their ids
+# (issue_url in src/route.blood).
+name: Report a problem
+description: Something in BloodTray does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Please leave out email addresses and anything private in screenshots of your inbox.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be made to happen again?
+      placeholder: |
+        1. Open Settings
+        2. …
+  - type: input
+    id: version
+    attributes:
+      label: BloodTray version
+      placeholder: 0.9.3
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "26.1"
+    validations:
+      required: true

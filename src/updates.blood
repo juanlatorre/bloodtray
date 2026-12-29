@@ -40,6 +40,9 @@ priv fn parts(version: str) -> Option<Vec<u64>> {
     .Some(out)
 }
 
+/// Whether `s` is numbers with dots between them.
+pub fn is_version(s: str) -> bool { parts(s) is .Some(_) }
+
 /// Whether `latest` is a higher dotted version than `current`; anything unreadable is not.
 pub fn is_newer(latest: str, current: str) -> bool {
     let .Some(a) = parts(latest) else { return false }

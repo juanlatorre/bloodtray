@@ -5,7 +5,7 @@
 /// moment (`look`, `edit`) and never across a Cocoa call.
 namespace bloodtray.shell
 
-pub const VERSION: str = "0.9.2"
+pub const VERSION: str = "0.9.3"
 
 /// A window a page opened: compose, print, attachment, sign-in, Meet.
 @derive(Copy)
@@ -245,6 +245,7 @@ pub fn on_ask(web: bloodtray.mac.Obj, ask: Ask) needs { bloodtray.mac.Live, std.
         "hide-name" => hide_tip()
         "apps-menu" => after(0.0, .AppsMenu { x: ask.x, y: ask.y })
         "open-settings" => show_settings()
+        "report-issue" => report_issue()
         "fit-settings" => fit_settings(ask.y)
         "select-tab" => select_tab(ask.id)
         "close-tab" => close_tab(ask.id)

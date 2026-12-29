@@ -36,6 +36,7 @@ const { tray, settings, findbar } = (() => {
     // settings.html
     settings: {
       onState: listen('settings-state'),
+      reportIssue: () => send('report-issue'),
       fit: (y) => send('fit-settings', { y }),
       setNotifications: (on) => send('set-notifications', { on }),
       setAccountNotify: (id, on) => send('set-account-notify', { id, on }),

@@ -53,3 +53,10 @@ test "every Google app has a page of Google's, a name and icons" {
         assert bloodtray.route.is_google(a.home()) && !a.key().is_empty() && !a.title().is_empty() && !a.symbol().is_empty()
     }
 }
+
+test "a report says which versions it is about, and nothing else" {
+    let form = "https://github.com/juanlatorre/bloodtray/issues/new?template=problem.yml"
+    assert bloodtray.route.issue_url("0.9.3", "Version 27.2 (Build 26C101)") == "$form&version=0.9.3&macos=27.2"
+    assert bloodtray.route.issue_url("0.9.3", "Versión 26.1.1 (Compilación 25B78)") == "$form&version=0.9.3&macos=26.1.1"
+    assert bloodtray.route.issue_url("0.9.3", "?") == "$form&version=0.9.3&macos=" && bloodtray.route.openable(form)
+}

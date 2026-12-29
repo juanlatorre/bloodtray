@@ -171,6 +171,7 @@ pub extern service Mac {
     @objc("resourcePath") fn resource_path(o: Obj) -> Option<Obj>
     @objc("bundleWithPath:") fn bundle_at(o: Obj, p: Obj) -> Option<Obj>
     @objc("objectForInfoDictionaryKey:") fn info(o: Obj, k: Obj) -> Option<Obj>
+    @objc("operatingSystemVersionString") fn system_version(o: Obj) -> Obj
     @objc("processInfo") fn process_info(o: Obj) -> Obj
     @objc("setProcessName:") fn set_process_name(o: Obj, n: Obj)
     @objc("setExecutableURL:") fn set_executable(o: Obj, u: Obj)
@@ -210,6 +211,7 @@ pub extern service Mac {
     @objc("currentEvent") fn current_event(o: Obj) -> Option<Obj>
     @objc("setMainMenu:") fn set_main_menu(o: Obj, m: Obj)
     @objc("setServicesMenu:") fn set_services_menu(o: Obj, m: Obj)
+    @objc("setHelpMenu:") fn set_help_menu(o: Obj, m: Obj)
     @objc("setWindowsMenu:") fn set_windows_menu(o: Obj, m: Obj)
     @objc("dockTile") fn dock_tile(o: Obj) -> Obj
     @objc("setBadgeLabel:") fn set_badge(o: Obj, s: Option<Obj>)

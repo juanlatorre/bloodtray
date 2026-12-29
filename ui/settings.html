@@ -54,6 +54,7 @@
   <div class="group">
     <label class="row"><div>Show only faces in the sidebar<small>Leaves more room for the mail</small></div><input type="checkbox" role="switch" id="compact"></label>
     <label class="row"><div>Update automatically<small>Gets new versions from GitHub in the background</small></div><input type="checkbox" role="switch" id="updates"></label>
+    <div class="row"><div>Something not working?<small>Opens a form on GitHub</small></div><button id="report">Report an Issue</button></div>
   </div>
 </section>
 <script src="bridge.js"></script>
@@ -63,6 +64,7 @@
   mail.addEventListener('change', () => settings.setNotifications(mail.checked))
   test.addEventListener('click', settings.testNotification)
   compact.addEventListener('change', settings.toggleCompact)
+  document.getElementById('report').addEventListener('click', settings.reportIssue)
   updates.addEventListener('change', () => settings.setUpdateCheck(updates.checked))
 
   function accountRow(account, isEnabled) {
