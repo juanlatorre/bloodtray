@@ -1,11 +1,19 @@
 #!/bin/bash
 # Publishes the version in package.blood as a GitHub Release, from this Mac: runs bin/ci on
-# origin/main and uploads what it built. GitHub makes the v* tag along with the release.
+# origin/main, has Apple notarize what it built and uploads it. GitHub makes the v* tag along
+# with the release.
+#
+# Needs the certificate below in the keychain, and an App Store Connect key of the same team
+# saved once with:
+#   xcrun notarytool store-credentials bloodtray --key AuthKey_ID.p8 --key-id ID --issuer ISSUER
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # gh would pick the repo this one comes from, when it is a remote too
 GH_REPO=$(git remote get-url origin | sed -E 's#^.*github\.com[:/]##; s#\.git$##')
 export GH_REPO
+
+export BLOODTRAY_SIGN_IDENTITY="Developer ID Application: InshaLabs SpA (Y3DAXDSX2F)"
+notary=bloodtray
 
 stop() { echo "bin/release: $1" >&2; exit 1; }
 
@@ -16,8 +24,20 @@ sha=$(git rev-parse HEAD)
 git fetch --quiet origin main
 [ "$sha" = "$(git rev-parse origin/main)" ] || stop "HEAD is not origin/main: push or pull first"
 [ -z "$(git ls-remote --tags origin "refs/tags/$tag")" ] || stop "$tag exists: raise the version in package.blood and src/shell.blood"
+security find-identity -v -p codesigning | grep -F "$BLOODTRAY_SIGN_IDENTITY" >/dev/null || stop "no certificate \"$BLOODTRAY_SIGN_IDENTITY\""
+xcrun notarytool history --keychain-profile "$notary" >/dev/null || stop "notarytool has no working \"$notary\" credentials"
 
 bin/ci
+
+# Apple's answer covers the .dmg and the app inside it. Both carry it along, to open offline too
+xcrun notarytool submit build/BloodTray-arm64.dmg --keychain-profile "$notary" --wait --timeout 30m
+xcrun stapler staple build/BloodTray-arm64.dmg
+xcrun stapler staple build/BloodTray.app
+codesign --verify --strict --deep build/BloodTray.app
+spctl --assess --type exec build/BloodTray.app
+spctl --assess --type open --context context:primary-signature build/BloodTray-arm64.dmg
+rm build/BloodTray-arm64.zip
+ditto -c -k --keepParent build/BloodTray.app build/BloodTray-arm64.zip
 
 files=$(mktemp -d)
 trap 'rm -rf "$files"' EXIT

@@ -64,12 +64,7 @@ faces:
 
 1. Download [BloodTray-arm64.dmg](https://github.com/juanlatorre/bloodtray/releases/latest/download/BloodTray-arm64.dmg)
    and drag BloodTray to Applications.
-2. Open it. macOS will say it can't verify the app, because this build is not
-   notarized by Apple.
-3. Go to **System Settings → Privacy & Security** and click **Open Anyway**. You
-   only do this once.
-
-If you would rather not run an unnotarized app, [build it yourself](#build-from-source).
+2. Open it. The app is signed by InshaLabs SpA and notarized by Apple.
 
 It needs macOS 15 or later on Apple Silicon. For Windows, use the original
 [GTray](https://gtray.app).

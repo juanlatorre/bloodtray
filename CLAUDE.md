@@ -35,6 +35,10 @@ CI and releases run on this Mac, not in GitHub Actions: hosted Macs queue for
 longer than the whole build takes. Push, run `bin/ci`, and raise the version
 before `bin/release`, which makes the `v*` tag itself.
 
+Releases are signed with the Developer ID of InshaLabs SpA and notarized with the
+`bloodtray` keychain profile of `notarytool`; `bin/release` says how to make it.
+Any other build is signed for this Mac only.
+
 The version lives in `package.blood` and in `VERSION` (`src/shell.blood`); a
 test fails if they differ.
 
@@ -88,7 +92,7 @@ ui/               the app's pages, plus the scripts injected into web pages
 assets/           icon.svg and the icon.icns made from it
 bin/
   ci                      check, tests, .app/.dmg/.zip, smoke run -> gh signoff
-  release                 bin/ci, checksums, version.json -> GitHub Release
+  release                 bin/ci, notarization, checksums, version.json -> GitHub Release
 ```
 
 ### How it works (non-obvious parts)
