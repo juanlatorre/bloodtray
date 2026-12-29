@@ -294,25 +294,18 @@ pub fn on_command(c: Command, serial: u64) needs { bloodtray.mac.Live, std.Unsaf
         }
         .Next => cycle_account(1)
         .Previous => cycle_account(-1)
-        .ReloadInbox => { if inbox_view(serial) is .Some(web) { reload(web, false) } }
+        .ReloadInbox => { if !open_inbox(serial) && inbox_view(serial) is .Some(web) { reload(web, false) } }
         .RemoveAccount => confirm_remove(serial)
-        .OpenLink => { if look({ w => w.pointed is .Some(_) }) { bloodtray.mac.open_external(bloodtray.route.unwrap(pointed().link)) } }
+        .OpenLink => { if pointed() is .Some(p) { bloodtray.mac.open_external(bloodtray.route.unwrap(p.link)) } }
         .SaveImage => save_image()
     }
 }
 
 /// What the last right click was on.
-priv fn pointed() -> Pointed needs { bloodtray.mac.Mac } {
-    look() { w =>
-        match w.pointed {
-            .Some(p) => p.clone()
-            .None => Pointed { web: w.rail, link: "", image: "" }
-        }
-    }
-}
+priv fn pointed() -> Option<Pointed> needs { bloodtray.mac.Mac } { look() { w => w.pointed.clone() } }
 
 priv fn save_image() needs { bloodtray.mac.Live, std.Unsafe } {
-    let p = pointed()
+    let .Some(p) = pointed() else { return }
     let .Some(url) = bloodtray.mac.url(p.image) else { return }
     let web = p.web
     let block = bloodtray.mac.Mac.value_block() { item => on_download_start(web, item) }
@@ -328,7 +321,7 @@ priv fn close_front() needs { bloodtray.mac.Live, std.Unsafe } {
         bloodtray.mac.Mac.perform_close(key, .None)
         return
     }
-    if is_finding && bloodtray.mac.Mac.focused(window) == .Some(finder) {
+    if is_finding && finder is .Some(_) && bloodtray.mac.Mac.focused(window) == finder {
         close_find()
         return
     }

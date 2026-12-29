@@ -24,6 +24,9 @@ pub struct Popup {
 @derive(Copy)
 pub struct SettingsWindow { pub window: bloodtray.mac.Obj, pub web: bloodtray.mac.Obj }
 
+@derive(Copy)
+pub struct Tip { pub view: bloodtray.mac.Obj, pub label: bloodtray.mac.Obj }
+
 /// What was under the pointer at the last right click.
 pub struct Pointed { pub web: bloodtray.mac.Obj, pub link: str, pub image: str }
 
@@ -37,8 +40,10 @@ pub struct World {
     pub window: bloodtray.mac.Obj
     /// The sidebar page, which fills the window behind the mail views.
     pub rail: bloodtray.mac.Obj
-    pub tip: bloodtray.mac.Obj
-    pub finder: bloodtray.mac.Obj
+    /// The name beside a button of the compact rail, once one was shown.
+    pub tip: Option<Tip> = .None
+    /// The find bar's page, once it was opened.
+    pub finder: Option<bloodtray.mac.Obj> = .None
     pub settings: Option<SettingsWindow> = .None
     /// Folder of the app's own pages.
     pub ui: str
@@ -54,8 +59,6 @@ pub struct World {
     pub downloads: Vec<Download> = []
     pub find_open: bool = false
     pub find_text: str = ""
-    /// Number of the latest tooltip change: a measurement that comes back late is dropped.
-    pub tip_turn: u64 = 0
     /// What the menu bar shows, to rebuild it only when that changes.
     pub menu_key: str = ""
     pub importing: Option<Import> = .None
@@ -181,7 +184,6 @@ pub fn add_account() needs { bloodtray.mac.Live, std.Unsafe } {
         let i = w.app.add(id)
         w.app.slots[i].serial
     }
-    open_inbox(serial)
     select_account(serial)
 }
 
@@ -279,6 +281,7 @@ priv fn on_page_ready(name: str) needs { bloodtray.mac.Live, std.Unsafe } {
     match name {
         "state" => refresh()
         "settings-state" => refresh_settings()
+        "find-focus" => focus_find()
         _ => {}
     }
 }
@@ -306,6 +309,8 @@ pub enum Later {
     Poll
     CheckUpdates
     SmokeDone
+    /// Loads the inboxes the launch left for later.
+    OpenInboxes
     /// Reads the feed soon after a title change, if no newer change came.
     Activity { serial: u64, turn: u64 }
     /// Looks for the profile photo, `tries` more times.
@@ -332,6 +337,7 @@ priv fn on_later(what: Later) needs { bloodtray.mac.Live, std.Unsafe } {
             let _ = try std.sys.Stdio.write_out("SMOKE_OK\n")
             bloodtray.mac.Mac.terminate(bloodtray.mac.app(), .None)
         }
+        .OpenInboxes => open_inboxes()
         .Activity { serial, turn } => on_activity(serial, turn)
         .Photo { web, tries } => look_for_photo(web, tries)
         .Blocked { web, tries } => look_for_block(web, tries)

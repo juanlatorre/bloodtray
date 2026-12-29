@@ -198,6 +198,7 @@ pub fn cb_value_changed(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, path: O
     provide { std.Unsafe } { provide { bloodtray.mac.Live } {
         if is_main(web) {
             // Light or dark: Cocoa lays the title bar out again, now or right after this
+            color_window()
             place_window_buttons()
             after(0.0, .PlaceButtons)
         } else if web is .Some(w) { on_title(w) }

@@ -18,39 +18,59 @@ pub fn page_view(hub: bloodtray.mac.Obj, ui: str, file: str, frame: objc.CgRect,
     web
 }
 
-// ---- tooltip ----
-
-/// Shows what a button of the compact rail is for, beside it. `y` is the button's middle, from the top.
-priv fn show_tip(text: str, y: f64) needs { bloodtray.mac.Live, std.Unsafe } {
-    let (tip, turn) = edit() { w =>
-        w.tip_turn += 1
-        (w.tip, w.tip_turn)
-    }
-    let js = "(() => { const p = document.getElementById('name'); p.textContent = ${std.json.encode(text)}; return p.offsetWidth + ' ' + p.offsetHeight })()"
-    let block = bloodtray.mac.Mac.result_block() { value, _ =>
-        if bloodtray.mac.js_text(value) is .Some(size) && look({ w => w.tip_turn == turn }) { place_tip(size, y) }
-    }
-    defer objc.once_block_release(move block)
-    eval(tip, js, block)
+/// Whether a window or view shows in dark mode.
+pub fn is_dark(o: bloodtray.mac.Obj) -> bool needs { bloodtray.mac.Mac } {
+    bloodtray.mac.text(.Some(bloodtray.mac.Mac.name(bloodtray.mac.Mac.appearance(o)))).contains("Dark")
 }
 
-priv fn place_tip(size: str, y: f64) needs { bloodtray.mac.Mac } {
-    let parts = size.split(" ")
-    if parts.len() != 2 { return }
-    let width = std.num.parse_f64(parts[0]) ?? 0.0
-    let height = std.num.parse_f64(parts[1]) ?? 0.0
-    let (tip, window) = look() { w => (w.tip, w.window) }
+// ---- tooltip ----
+
+/// A label on a plate, plain Cocoa: it has to be there the moment the pointer is.
+priv fn new_tip() -> Tip needs { bloodtray.mac.Mac } {
+    let view = bloodtray.mac.Mac.init_frame(bloodtray.mac.Mac.alloc(bloodtray.mac.Mac.view_cls()), objc.CgRect.new(0.0, 0.0, 10.0, 10.0))
+    bloodtray.mac.Mac.set_wants_layer(view, true)
+    let label = bloodtray.mac.Mac.label(bloodtray.mac.Mac.text_field_cls(), bloodtray.mac.ns(""))
+    bloodtray.mac.Mac.set_font(label, bloodtray.mac.Mac.font(bloodtray.mac.Mac.font_cls(), 12.0, 0.23)) // medium
+    bloodtray.mac.Mac.add_subview(view, label)
+    bloodtray.mac.Mac.add_subview(bloodtray.mac.Mac.content(look() { w => w.window }), view)
+    let tip = Tip { view, label }
+    edit() { w => w.tip = .Some(tip) }
+    tip
+}
+
+/// `--ink` and `--sheet` of ui/theme.css.
+priv fn tip_colors(window: bloodtray.mac.Obj) -> (bloodtray.mac.Obj, bloodtray.mac.Obj) needs { bloodtray.mac.Mac } {
+    let cls = bloodtray.mac.Mac.color_cls()
+    if is_dark(window) {
+        (bloodtray.mac.Mac.rgb(cls, 0.949, 0.933, 0.933, 1.0), bloodtray.mac.Mac.rgb(cls, 0.122, 0.114, 0.118, 1.0))
+    } else {
+        (bloodtray.mac.Mac.rgb(cls, 0.118, 0.102, 0.106, 1.0), bloodtray.mac.Mac.rgb(cls, 1.0, 1.0, 1.0, 1.0))
+    }
+}
+
+/// Shows what a button of the compact rail is for, beside it. `y` is the button's middle, from the top.
+priv fn show_tip(text: str, y: f64) needs { bloodtray.mac.Mac } {
+    let (window, known) = look() { w => (w.window, w.tip) }
+    let tip = known ?? new_tip()
+    let (plate, ink) = tip_colors(window)
+    bloodtray.mac.Mac.set_text(tip.label, bloodtray.mac.ns(text))
+    bloodtray.mac.Mac.set_text_color(tip.label, ink)
+    bloodtray.mac.Mac.size_to_fit(tip.label)
+    if bloodtray.mac.Mac.layer(tip.view) is .Some(l) {
+        bloodtray.mac.Mac.set_layer_color(l, bloodtray.mac.Mac.cg_color(plate))
+        bloodtray.mac.Mac.set_corner_radius(l, 7.0)
+    }
+    let size = bloodtray.mac.Mac.frame(tip.label).size
+    let width = size.width.ceil() + 16.0
+    let height: f64 = 26.0
+    bloodtray.mac.Mac.set_origin(tip.label, objc.CgPoint { x: 8.0, y: ((height - size.height) / 2.0).round() })
     let b = bloodtray.mac.Mac.bounds(bloodtray.mac.Mac.content(window))
-    bloodtray.mac.Mac.set_frame(tip, objc.CgRect.new(rail_width() + 2.0, b.size.height - y - height / 2.0, width, height))
-    bloodtray.mac.Mac.set_hidden(tip, false)
+    bloodtray.mac.Mac.set_frame(tip.view, objc.CgRect.new(rail_width() + 2.0, (b.size.height - y - height / 2.0).round(), width, height))
+    bloodtray.mac.Mac.set_hidden(tip.view, false)
 }
 
 pub fn hide_tip() needs { bloodtray.mac.Mac } {
-    let tip = edit() { w =>
-        w.tip_turn += 1
-        w.tip
-    }
-    bloodtray.mac.Mac.set_hidden(tip, true)
+    if look({ w => w.tip }) is .Some(tip) { bloodtray.mac.Mac.set_hidden(tip.view, true) }
 }
 
 // ---- find on page ----
@@ -64,13 +84,32 @@ pub fn find_frame(content: bloodtray.mac.Obj) -> objc.CgRect needs { bloodtray.m
 pub fn open_find() needs { bloodtray.mac.Mac } {
     if active_view() is .None { return }
     show_window()
-    let (window, finder) = edit() { w =>
+    let known = edit() { w =>
         w.find_open = true
-        (w.window, w.finder)
+        w.finder
     }
-    bloodtray.mac.Mac.set_hidden(finder, false)
-    let _ = bloodtray.mac.Mac.focus(window, .Some(finder))
-    tell(finder, "find-focus", "null")
+    bloodtray.mac.Mac.set_hidden(known ?? new_finder(), false)
+    focus_find()
+}
+
+/// The find bar costs a process of its own, so it waits for the first ⌘F.
+priv fn new_finder() -> bloodtray.mac.Obj needs { bloodtray.mac.Mac } {
+    let (window, hub, ui) = look() { w => (w.window, w.hub, w.ui.clone()) }
+    let content = bloodtray.mac.Mac.content(window)
+    let finder = page_view(hub, ui, "findbar.html", find_frame(content), true)
+    bloodtray.mac.Mac.set_autoresize(finder, 1 | 8) // stays at the top right
+    bloodtray.mac.Mac.add_subview(content, finder)
+    edit() { w => w.finder = .Some(finder) }
+    finder
+}
+
+/// Gives the open find bar the keyboard. Its page asks for this too, once it has loaded.
+priv fn focus_find() needs { bloodtray.mac.Mac } {
+    let (window, finder, is_open) = look() { w => (w.window, w.finder, w.find_open) }
+    if is_open && finder is .Some(f) {
+        let _ = bloodtray.mac.Mac.focus(window, .Some(f))
+        tell(f, "find-focus", "null")
+    }
 }
 
 pub fn close_find() needs { bloodtray.mac.Live, std.Unsafe } {
@@ -79,7 +118,7 @@ pub fn close_find() needs { bloodtray.mac.Live, std.Unsafe } {
         (std.mem.replace(mut w.find_open, false), w.window, w.finder)
     }
     if !was_open { return }
-    bloodtray.mac.Mac.set_hidden(finder, true)
+    if finder is .Some(f) { bloodtray.mac.Mac.set_hidden(f, true) }
     if active_view() is .Some(web) {
         search(web, "", 0)
         let _ = bloodtray.mac.Mac.focus(window, .Some(web))
@@ -103,7 +142,7 @@ priv fn search(web: bloodtray.mac.Obj, text: str, step: i64) needs { bloodtray.m
     let (script, finder) = look() { w => (w.find_script.clone(), w.finder) }
     let block = bloodtray.mac.Mac.result_block() { value, _ =>
         // The bar may be closed by now
-        if look({ w => w.find_open }) { tell(finder, "find-count", bloodtray.mac.js_text(value) ?? "null") }
+        if finder is .Some(f) && look({ w => w.find_open }) { tell(f, "find-count", bloodtray.mac.js_text(value) ?? "null") }
     }
     defer objc.once_block_release(move block)
     eval(web, "$script\nbloodtrayFind(${std.json.encode(text)}, $step)", block)

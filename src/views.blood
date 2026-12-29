@@ -24,7 +24,7 @@ priv fn World.owner(w: World, web: bloodtray.mac.Obj) -> Owner {
     for p in w.popups {
         if p.web == web { return .Popup { serial: p.serial, tabs: p.tabs } }
     }
-    if web == w.rail || web == w.tip || web == w.finder { return .Page }
+    if web == w.rail || w.finder == .Some(web) { return .Page }
     if w.settings is .Some(s) && s.web == web { return .Page }
     .Nobody
 }
@@ -158,7 +158,7 @@ priv fn mail_frame(content: bloodtray.mac.Obj) -> objc.CgRect needs { bloodtray.
 /// Adds a hidden tab to the account and starts loading `url` in it.
 priv fn add_tab(serial: u64, key: str, app: Option<bloodtray.route.App>, url: str) needs { bloodtray.mac.Mac } {
     let .Some(data) = store_of(serial) else { return }
-    let (window, tip) = look() { w => (w.window, w.tip) }
+    let (window, rail) = look() { w => (w.window, w.rail) }
     let content = bloodtray.mac.Mac.content(window)
     let web = mail_view(mail_frame(content), mail_configuration(data))
     bloodtray.mac.Mac.set_autoresize(web, 2 | 16) // width and height follow the window
@@ -177,12 +177,20 @@ priv fn add_tab(serial: u64, key: str, app: Option<bloodtray.route.App>, url: st
         level
     }
     if zoom != 0 { bloodtray.mac.Mac.set_page_zoom(web, bloodtray.config.zoom_factor(zoom)) }
-    bloodtray.mac.Mac.add_subview_at(content, web, -1, .Some(tip)) // below the tooltip and the find bar
+    bloodtray.mac.Mac.add_subview_at(content, web, 1, .Some(rail)) // below the tooltip and the find bar
     load(web, url)
 }
 
-pub fn open_inbox(serial: u64) needs { bloodtray.mac.Live } {
+/// Opens the account's inbox, if it is not open yet. Answers whether it had to.
+pub fn open_inbox(serial: u64) -> bool needs { bloodtray.mac.Live } {
+    if inbox_view(serial) is .Some(_) { return false }
     add_tab(serial, bloodtray.tabs.INBOX, .None, inbox_url())
+    true
+}
+
+/// Opens every inbox that is not open yet, so that switching to it is instant.
+pub fn open_inboxes() needs { bloodtray.mac.Live } {
+    for serial in look({ w => [s.serial for s in w.app.slots] }) { let _ = open_inbox(serial) }
 }
 
 /// Switches the rail between names and faces only, and gives the mail the difference.
@@ -203,7 +211,8 @@ pub fn toggle_compact() needs { bloodtray.mac.Live, std.Unsafe } {
 }
 
 /// Shows the active account's active tab, hides the rest and gives it the keyboard.
-pub fn show_active_view() needs { bloodtray.mac.Mac } {
+pub fn show_active_view() needs { bloodtray.mac.Live } {
+    if active_serial() is .Some(serial) { let _ = open_inbox(serial) }
     let shown = active_view()
     let (window, views) = look() { w =>
         let all: Vec<bloodtray.mac.Obj> = []
@@ -306,6 +315,7 @@ pub fn close_account_views(serial: u64) needs { bloodtray.mac.Mac } {
 
 /// Sends the account's inbox back to Gmail, to pick up a changed session.
 pub fn reload_inbox(serial: u64) needs { bloodtray.mac.Live } {
+    if open_inbox(serial) { return }
     if inbox_view(serial) is .Some(v) { load(v, inbox_url()) }
 }
 
@@ -476,6 +486,7 @@ pub fn on_loaded(web: bloodtray.mac.Obj) needs { bloodtray.mac.Live, std.Unsafe 
     if owner is .Tab(serial) && inbox_view(serial) == .Some(web) {
         look_for_photo(web, 5)
         look_for_block(web, 6)
+        open_inboxes()
     }
 }
 

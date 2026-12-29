@@ -14,7 +14,7 @@ account sidebar. Each inbox keeps its session isolated.
 - **[Blood](https://github.com/anomalyco/blood) 0.0.26**, one native binary that
   drives AppKit and WebKit through Blood's `objc` package. No other
   dependencies. macOS 15+ on Apple Silicon only.
-- The app's own pages (sidebar, tooltip, find bar, settings) are hand-written
+- The app's own pages (sidebar, find bar, settings) are hand-written
   HTML/CSS/JS in `ui/`, with no build step.
 - Needs the Command Line Tools for linking and signing; no Xcode.
 
@@ -86,8 +86,9 @@ assets/           icon.svg and the icon.icns made from it
 
 - **Per-account sessions:** each inbox uses
   `WKWebsiteDataStore dataStoreForIdentifier:` with the account's UUID, an
-  isolated browser profile. Log in once; it persists. All accounts load at
-  startup so switching between them is instant.
+  isolated browser profile. Log in once; it persists. The inbox on screen
+  loads first and the others right after it, so that switching is instant without
+  slowing the launch down.
 
 - **Counters without OAuth:** the Atom feed
   (`mail.google.com/mail/feed/atom`) is fetched with each session's cookies and
@@ -136,10 +137,11 @@ assets/           icon.svg and the icon.icns made from it
   `config.json`, ⌃⌘S). `RAIL`, `RAIL_COMPACT` and `EDGE` in `window.blood` must
   match `ui/tray.css`.
 
-- **Overlays are their own web views:** the rail page fills the window and the
-  mail views sit above it, so the name tooltip and the find bar are small web
-  views on top of the mail. Per-account page zoom persists in `config.json`
-  (`zoomLevel`, steps of 20%).
+- **Overlays:** the rail page fills the window and the mail views sit above it,
+  so what floats over the mail needs a view of its own. Each web view costs a
+  process (about 10 MB and part of the launch): the name tooltip is plain Cocoa
+  and the find bar is made at the first ⌘F. Per-account page zoom persists in
+  `config.json` (`zoomLevel`, steps of 20%).
 
 - **Icon:** `assets/icon.svg` is the source of `assets/icon.icns`. See
   `assets/README.md`.
@@ -148,7 +150,8 @@ assets/           icon.svg and the icon.icns made from it
 
 - **Everything in English**: code comments, commit messages, UI copy and docs.
 - Logic that needs no Cocoa goes in a module without Cocoa, with tests beside it.
-- Colors live in `ui/theme.css`, light and dark. Check both when a page changes,
+- Colors live in `ui/theme.css`, light and dark. The window (`color_window`) and
+  the tooltip (`tip_colors`) repeat a few. Check both when a page changes,
   with the rail wide and folded.
 - UI/icon changes: verify visually before committing (render + Read of the
   image for the icon; the user reviews the window).

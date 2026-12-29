@@ -164,6 +164,15 @@ pub fn run(dir: str) needs { bloodtray.mac.Live, Hub, std.Unsafe } {
     bloodtray.mac.Mac.run(app)
 }
 
+/// Gives the window the color of the tray (`--tray` in ui/theme.css), so that it looks right before
+/// its page has loaded.
+pub fn color_window() needs { bloodtray.mac.Mac } {
+    let window = look() { w => w.window }
+    let cls = bloodtray.mac.Mac.color_cls()
+    let tray = if is_dark(window) { bloodtray.mac.Mac.rgb(cls, 0.149, 0.039, 0.063, 1.0) } else { bloodtray.mac.Mac.rgb(cls, 0.290, 0.055, 0.098, 1.0) }
+    bloodtray.mac.Mac.set_background(window, tray)
+}
+
 priv fn build_window(dir: str, hub: bloodtray.mac.Obj, web_class: bloodtray.mac.Obj) needs { bloodtray.mac.Live } {
     let ui = ui_dir()
     let config = load_config(dir)
@@ -179,14 +188,9 @@ priv fn build_window(dir: str, hub: bloodtray.mac.Obj, web_class: bloodtray.mac.
     restore_frame(window, config.window_state)
 
     let content = bloodtray.mac.Mac.content(window)
-    let rail = page_view(hub, ui, "index.html", bloodtray.mac.Mac.bounds(content), false)
+    let rail = page_view(hub, ui, "index.html", bloodtray.mac.Mac.bounds(content), true)
     bloodtray.mac.Mac.set_autoresize(rail, 2 | 16)
-    let tip = page_view(hub, ui, "tooltip.html", objc.CgRect.new(0.0, 0.0, 10.0, 10.0), true)
-    let finder = page_view(hub, ui, "findbar.html", find_frame(content), true)
-    bloodtray.mac.Mac.set_autoresize(finder, 1 | 8) // stays at the top right
-    for v in [rail, tip, finder] { bloodtray.mac.Mac.add_subview(content, v) }
-    bloodtray.mac.Mac.set_hidden(tip, true)
-    bloodtray.mac.Mac.set_hidden(finder, true)
+    bloodtray.mac.Mac.add_subview(content, rail)
 
     install(World {
         app: bloodtray.state.App.new(dir, config)
@@ -194,32 +198,26 @@ priv fn build_window(dir: str, hub: bloodtray.mac.Obj, web_class: bloodtray.mac.
         web_class
         window
         rail
-        tip
-        finder
         ui: ui.clone()
         agent: user_agent_suffix()
         page_script: read_page_file(ui, "mail-page.js")
         watch_script: read_page_file(ui, "mail-watch.js")
         find_script: read_page_file(ui, "find.js")
     })
+    color_window()
     bloodtray.mac.Mac.set_delegate(window, .Some(hub))
     bloodtray.mac.Mac.observe(window, hub, bloodtray.mac.ns("effectiveAppearance"), 1, 0)
 }
 
 priv fn on_launched() needs { bloodtray.mac.Live, std.Unsafe } {
-    let accounts = look() { w =>
-        let out: Vec<(u64, str, bool)> = []
-        for i in 0..w.app.slots.len() { out.push((w.app.slots[i].serial, w.app.config.accounts[i].id.clone(), w.app.config.accounts[i].is_imported())) }
-        out
-    }
-    let dir = look() { w => w.app.dir.clone() }
-    for a in accounts {
-        open_inbox(a.0)
-        if a.2 { bloodtray.journal.launched(dir, a.1) }
-    }
+    let (dir, imported) = look() { w => (w.app.dir.clone(), [a.id.clone() for a in w.app.config.accounts if a.is_imported()]) }
+    for id in imported { bloodtray.journal.launched(dir, id) }
+    // Only the inbox on screen for now: the others would slow it down. They follow once it has
+    // loaded, or after a moment if it can't.
     show_active_view()
-    refresh()
+    after(4.0, .OpenInboxes)
     show_window()
+    refresh()
     place_window_buttons()
     watch_notifications()
     if look({ w => w.app.config.notifications }) { authorize_notifications() }

@@ -63,6 +63,7 @@ pub extern service Mac {
     @objc_class("NSRunningApplication") fn running_app_cls() -> Obj
     @objc_class("NSWindow") fn window_cls() -> Obj
     @objc_class("NSView") fn view_cls() -> Obj
+    @objc_class("NSFont") fn font_cls() -> Obj
     @objc_class("NSScreen") fn screen_cls() -> Obj
     @objc_class("NSColor") fn color_cls() -> Obj
     @objc_class("NSImage") fn image_cls() -> Obj
@@ -230,6 +231,15 @@ pub extern service Mac {
     @objc("setWantsLayer:") fn set_wants_layer(o: Obj, yes: bool)
     @objc("layer") fn layer(o: Obj) -> Option<Obj>
     @objc("setCornerRadius:") fn set_corner_radius(o: Obj, r: f64)
+    @objc("setBackgroundColor:") fn set_layer_color(o: Obj, c: Obj)
+    @objc("CGColor") fn cg_color(o: Obj) -> Obj
+    @objc("colorWithSRGBRed:green:blue:alpha:") fn rgb(o: Obj, r: f64, g: f64, b: f64, a: f64) -> Obj
+    @objc("setTextColor:") fn set_text_color(o: Obj, c: Obj)
+    @objc("systemFontOfSize:weight:") fn font(o: Obj, size: f64, weight: f64) -> Obj
+    @objc("setFont:") fn set_font(o: Obj, f: Obj)
+    @objc("labelWithString:") fn label(o: Obj, s: Obj) -> Obj
+    @objc("sizeToFit") fn size_to_fit(o: Obj)
+    @objc("effectiveAppearance") fn appearance(o: Obj) -> Obj
     @objc("setMasksToBounds:") fn set_clips(o: Obj, yes: bool)
     @objc("isHidden") fn is_hidden(o: Obj) -> bool
     @objc("makeFirstResponder:") fn focus(o: Obj, v: Option<Obj>) -> bool
