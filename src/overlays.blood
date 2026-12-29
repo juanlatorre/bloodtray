@@ -165,10 +165,30 @@ pub fn show_settings() needs { bloodtray.mac.Mac } {
     place_centered(window, 460.0, 480.0)
     let content = bloodtray.mac.Mac.content(window)
     let web = page_view(hub, ui, "settings.html", bloodtray.mac.Mac.bounds(content), false)
+    bloodtray.mac.Mac.set_autoresize(web, 2 | 16)
     bloodtray.mac.Mac.add_subview(content, web)
     edit() { w => w.settings = .Some(SettingsWindow { window, web }) }
-    bloodtray.mac.Mac.show(window, .None)
     let _ = bloodtray.mac.Mac.focus(window, .Some(web))
+}
+
+/// Gives the settings window the height of its page, as far as the screen goes: past that the page
+/// scrolls. The window first shows here, so that it is never seen at another size.
+priv fn fit_settings(height: f64) needs { bloodtray.mac.Mac } {
+    let .Some(s) = look() { w => w.settings } else { return }
+    let f = bloodtray.mac.Mac.frame(s.window)
+    let bar = f.size.height - bloodtray.mac.Mac.bounds(bloodtray.mac.Mac.content(s.window)).size.height
+    let is_new = !bloodtray.mac.Mac.is_visible(s.window)
+    let tall = height + bar
+    let bottom = f.origin.y + f.size.height - tall
+    if bloodtray.mac.Mac.screen_of(s.window) is .Some(screen) {
+        let room = bloodtray.mac.Mac.visible_frame(screen)
+        tall = std.num.min(tall, room.size.height)
+        // Around its middle at first, and from its title bar down after that
+        bottom = if is_new { f.origin.y + ((f.size.height - tall) / 2.0).floor() } else { f.origin.y + f.size.height - tall }
+        bottom = std.num.max(room.origin.y, std.num.min(bottom, room.origin.y + room.size.height - tall))
+    }
+    bloodtray.mac.Mac.set_window_frame(s.window, objc.CgRect.new(f.origin.x, bottom, f.size.width, tall), true)
+    if is_new { bloodtray.mac.Mac.show(s.window, .None) }
 }
 
 /// Answers whether `window` was the settings window, which it lets go of.

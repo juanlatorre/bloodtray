@@ -243,6 +243,8 @@ pub extern service Mac {
     @objc("performClose:") fn perform_close(o: Obj, s: Option<Obj>)
     @objc("frame") fn frame(o: Obj) -> objc.CgRect
     @objc("bounds") fn bounds(o: Obj) -> objc.CgRect
+    @objc("visibleFrame") fn visible_frame(o: Obj) -> objc.CgRect
+    @objc("screen") fn screen_of(o: Obj) -> Option<Obj>
     @objc("setFrame:display:") fn set_window_frame(o: Obj, move r: objc.CgRect, display: bool)
     @objc("setFrame:") fn set_frame(o: Obj, move r: objc.CgRect)
     @objc("setFrameOrigin:") fn set_origin(o: Obj, move p: objc.CgPoint)
