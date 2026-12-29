@@ -8,6 +8,9 @@ const APP: str = "build/BloodTray.app"
 const DMG: str = "build/BloodTray-arm64.dmg"
 /// The same app, as the installed ones download it.
 const ZIP: str = "build/BloodTray-arm64.zip"
+/// The macOS SDK the app says it was built with. macOS picks the look and behavior of AppKit by it,
+/// so it stays the same whatever the Mac that builds has installed.
+const SDK: str = "15.5"
 
 /// What the build could not do.
 @derive(Eq, Show)
@@ -72,6 +75,8 @@ priv fn build(with_dmg: bool) needs { std.sys.Fs, std.sys.Process, std.sys.Env }
     std.sys.Fs.make_dir_all("$contents/MacOS")?
     std.sys.Fs.make_dir_all("$contents/Resources")?
     sh("blood", ["build", "--release", "bloodtray.main", "-o", "$contents/MacOS/BloodTray"])?
+    let binary = "$contents/MacOS/BloodTray"
+    sh("/usr/bin/vtool", ["-set-build-version", "macos", "15.0", SDK, "-replace", "-output", binary.clone(), binary])?
     copy_files("ui", "$contents/Resources/ui")?
     std.sys.Fs.copy_file("assets/icon.icns", "$contents/Resources/icon.icns")?
     std.sys.Fs.write("$contents/Info.plist", std.bytes.of_str(info_plist()))?
@@ -79,7 +84,7 @@ priv fn build(with_dmg: bool) needs { std.sys.Fs, std.sys.Process, std.sys.Env }
     // New files are private to whoever builds; an app in /Applications is for every user
     sh("/bin/chmod", ["-R", "a+rX", APP])?
     let identity = std.sys.Env.var("BLOODTRAY_SIGN_IDENTITY") ?? ""
-    let sign: Vec<str> = ["--force", "--options", "runtime", "--entitlements", "build/entitlements.plist"]
+    let sign: Vec<str> = ["--force", "--options", "runtime", "--pagesize", "4096", "--entitlements", "build/entitlements.plist"]
     if !identity.is_empty() { sign.push("--timestamp") }
     for a in ["--sign", if identity.is_empty() { "-" } else { identity.clone() }, APP] { sign.push(a.clone()) }
     sh("/usr/bin/codesign", sign)?

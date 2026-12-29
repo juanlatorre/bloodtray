@@ -27,7 +27,13 @@ blood run bloodtray.main                   # run from source (no notifications: 
 blood run bloodtray.bundle.main            # build and sign build/BloodTray.app
 blood run bloodtray.bundle.main -- --dmg   # also the .dmg and the .zip of a release
 build/BloodTray.app/Contents/MacOS/BloodTray --smoke # start, print SMOKE_OK, quit
+bin/ci                                # all of the above on a pushed commit, then gh signoff
+bin/release                           # bin/ci, then publish the version in package.blood
 ```
+
+CI and releases run on this Mac, not in GitHub Actions: hosted Macs queue for
+longer than the whole build takes. Push, run `bin/ci`, and raise the version
+before `bin/release`, which makes the `v*` tag itself.
 
 The version lives in `package.blood` and in `VERSION` (`src/shell.blood`); a
 test fails if they differ.
@@ -80,9 +86,9 @@ ui/               the app's pages, plus the scripts injected into web pages
   index.html, tray.*      the rail and the welcome sheet
   bridge.js               what the pages can ask the app to do
 assets/           icon.svg and the icon.icns made from it
-.github/workflows/
-  release.yml             v* tag -> test, .dmg, .zip, checksums -> GitHub Release
-                          (signs/notarizes only if the Apple secrets exist)
+bin/
+  ci                      check, tests, .app/.dmg/.zip, smoke run -> gh signoff
+  release                 bin/ci, checksums, version.json -> GitHub Release
 ```
 
 ### How it works (non-obvious parts)

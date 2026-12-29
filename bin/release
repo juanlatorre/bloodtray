@@ -1,0 +1,29 @@
+#!/bin/bash
+# Publishes the version in package.blood as a GitHub Release, from this Mac: runs bin/ci on
+# origin/main and uploads what it built. GitHub makes the v* tag along with the release.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+stop() { echo "bin/release: $1" >&2; exit 1; }
+
+version=$(sed -n 's/^ *version: "\(.*\)"$/\1/p' package.blood)
+tag="v$version"
+sha=$(git rev-parse HEAD)
+[ -n "$version" ] || stop "no version in package.blood"
+git fetch --quiet origin main
+[ "$sha" = "$(git rev-parse origin/main)" ] || stop "HEAD is not origin/main: push or pull first"
+[ -z "$(git ls-remote --tags origin "refs/tags/$tag")" ] || stop "$tag exists: raise the version in package.blood and src/shell.blood"
+
+bin/ci
+
+files=$(mktemp -d)
+trap 'rm -rf "$files"' EXIT
+cp build/BloodTray-arm64.dmg build/BloodTray-arm64.zip "$files"
+cd "$files"
+shasum -a 256 BloodTray-arm64.dmg BloodTray-arm64.zip >checksums.txt
+# What the installed apps read from the latest release to update themselves
+printf '{ "version": "%s", "sha256": "%s" }\n' "$version" "$(shasum -a 256 BloodTray-arm64.zip | cut -d ' ' -f 1)" >version.json
+cd - >/dev/null
+
+gh release create "$tag" "$files"/* --target "$sha" --title "BloodTray $tag" --generate-notes
+git fetch --quiet origin tag "$tag"

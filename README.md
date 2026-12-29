@@ -170,9 +170,10 @@ blood run bloodtray.bundle.main -- --dmg   # also the .dmg and the .zip
 ```
 
 [`CLAUDE.md`](./CLAUDE.md) explains the architecture and the decisions behind it,
-and [`BACKLOG.md`](./BACKLOG.md) lists what is pending. Pushing a `v*` tag runs
-the tests and publishes a release with its checksums
-([`release.yml`](./.github/workflows/release.yml)).
+and [`BACKLOG.md`](./BACKLOG.md) lists what is pending. There is no hosted CI:
+[`bin/ci`](./bin/ci) runs every check on your Mac and signs off the commit with
+[gh-signoff](https://github.com/basecamp/gh-signoff), and
+[`bin/release`](./bin/release) publishes the version in `package.blood`.
 
 ## Credits
 

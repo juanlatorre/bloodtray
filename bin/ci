@@ -1,0 +1,43 @@
+#!/bin/bash
+# The whole gate, on this Mac: checks, tests, packages the app, starts it once and signs off
+# the commit on GitHub. Push first: the signoff goes to a pushed commit.
+# Needs `gh extension install basecamp/gh-signoff`.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if [ -n "$(git status --porcelain)" ]; then
+  echo "bin/ci: commit your changes first, the signoff is for a commit" >&2
+  exit 1
+fi
+sha=$(git rev-parse HEAD)
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+blood check src >"$tmp/check" 2>&1 & check=$!
+blood test src/ >"$tmp/test" 2>&1 & test=$!
+blood run bloodtray.bundle.main -- --dmg >"$tmp/bundle" 2>&1 & bundle=$!
+
+failed=0
+finish() {
+  if wait "$2"; then echo "ok      $1"; else echo "FAILED  $1"; cat "$tmp/$1"; failed=1; fi
+}
+finish check $check
+finish test $test
+finish bundle $bundle
+[ $failed = 0 ] || exit 1
+
+# Its own data folder, so it runs beside the real one
+BLOODTRAY_USER_DATA="$tmp/data" build/BloodTray.app/Contents/MacOS/BloodTray --smoke >"$tmp/smoke" 2>&1 || true
+if ! grep -q SMOKE_OK "$tmp/smoke"; then
+  echo "FAILED  smoke"
+  cat "$tmp/smoke"
+  exit 1
+fi
+echo "ok      smoke"
+
+if [ "$(git rev-parse HEAD)" != "$sha" ] || [ -n "$(git status --porcelain)" ]; then
+  echo "bin/ci: the code changed during the run, nothing was signed off" >&2
+  exit 1
+fi
+gh signoff
