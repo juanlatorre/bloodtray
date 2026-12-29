@@ -69,7 +69,9 @@ priv fn on_answer(then: Then, button: i64) needs { bloodtray.mac.Live, std.Unsaf
         .ImportRetry(serial) => { if is_first { start_import(serial) } }
         .KeepImport(serial) => { if button == 1 { remove_imported(serial) } }
         .Update => {
-            if button == 0 { bloodtray.mac.open_external(bloodtray.updates.DMG_URL) }
+            if button == 0 {
+                if look({ w => w.app.is_update_ready }) { restart_to_update() } else { bloodtray.mac.open_external(bloodtray.updates.DMG_URL) }
+            }
             if button == 1 { bloodtray.mac.open_external(bloodtray.updates.RELEASE_URL) }
         }
         .Passkey(turn) => { if is_current(turn) { end_passkey(.None) } }

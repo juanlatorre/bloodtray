@@ -1,4 +1,4 @@
-/// Update check: a plain GET of the `version.json` attached to the latest GitHub release. No
+/// What is published: a plain GET of the `version.json` attached to the latest GitHub release. No
 /// identifiers, no cookies.
 namespace bloodtray.updates
 
@@ -7,16 +7,30 @@ pub const VERSION_URL: str = "https://github.com/juanlatorre/bloodtray/releases/
 pub const DMG_URL: str = "https://github.com/juanlatorre/bloodtray/releases/latest/download/BloodTray-arm64.dmg"
 pub const RELEASE_URL: str = "https://github.com/juanlatorre/bloodtray/releases/latest"
 
-@derive(std.Json)
-priv struct Published { priv version: str }
+/// What `version.json` says. `sha256` is that of the release's `BloodTray-arm64.zip`; releases
+/// before 0.9.0 had none.
+@derive(std.Json, Eq, Show)
+pub struct Release { pub version: str, pub sha256: str = "" }
 
-/// The version in the published file, or `.None` when the answer is not one.
-pub fn read(status: i64, body: str) -> Option<str> {
+/// The published release, or `.None` when the answer is not one.
+pub fn read(status: i64, body: str) -> Option<Release> {
     if status < 200 || status > 299 { return .None }
-    let p = std.json.decode<Published>(body) catch { std.json.Bad { .. } => return .None }
-    if parts(p.version) is .None { return .None }
-    .Some(p.version.clone())
+    let r = std.json.decode<Release>(body) catch { std.json.Bad { .. } => return .None }
+    if parts(r.version) is .None { return .None }
+    .Some(r)
 }
+
+/// Where a version's app is. A test's `version.json` has it beside itself.
+pub fn package_url(version: str, test_url: Option<str>) -> str {
+    if test_url is .Some(u) { return "${std.path.parent(u) ?? ""}/BloodTray-arm64.zip" }
+    "https://github.com/juanlatorre/bloodtray/releases/download/v$version/BloodTray-arm64.zip"
+}
+
+pub fn is_intact(package: [u8], sha256: str) -> bool { std.enc.hex_str(std.crypto.sha256(package)) == sha256 }
+
+/// Whether the app at `path` can be replaced: it is an app, and not the read-only copy macOS runs
+/// one from until it is moved out of the downloads.
+pub fn is_replaceable(path: str) -> bool { path.ends_with(".app") && !path.contains("/AppTranslocation/") && !path.starts_with("/Volumes/") }
 
 priv fn parts(version: str) -> Option<Vec<u64>> {
     let out: Vec<u64> = []

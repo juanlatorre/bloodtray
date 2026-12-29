@@ -224,7 +224,8 @@ priv fn on_launched() needs { bloodtray.mac.Live, std.Unsafe } {
     if look({ w => w.app.config.notifications }) { authorize_notifications() }
     poll_due(true)
     after(5.0, .Poll, true)
-    after(10.0, .CheckUpdates)
+    clear_updates()
+    after(2.0, .CheckUpdates)
     after(86_400.0, .CheckUpdates, true)
     if std.os.args().contains("--smoke") { after(4.0, .SmokeDone) }
 }
@@ -255,4 +256,5 @@ priv fn on_quit() needs { bloodtray.mac.Live } {
     remember_frame()
     save()
     abandon_import()
+    install_on_quit()
 }

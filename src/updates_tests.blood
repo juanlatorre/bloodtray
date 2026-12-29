@@ -7,9 +7,26 @@ test "versions compare by number, not by text" {
     assert !bloodtray.updates.is_newer("1.0-beta", "0.6.0") && !bloodtray.updates.is_newer("", "0.6.0")
 }
 
-test "version.json is read strictly" {
-    assert bloodtray.updates.read(200, r#"{ "version": "0.8.1" }"#) == .Some("0.8.1")
+test "version.json is read strictly, with or without the app's hash" {
+    assert bloodtray.updates.read(200, r#"{ "version": "0.8.1" }"#) == .Some(bloodtray.updates.Release { version: "0.8.1" })
+    assert bloodtray.updates.read(200, r#"{ "version": "0.9.0", "sha256": "ab", "more": 1 }"#) == .Some(bloodtray.updates.Release { version: "0.9.0", sha256: "ab" })
     assert bloodtray.updates.read(200, r#"{ "version": 3 }"#) is .None && bloodtray.updates.read(200, "<html>") is .None
-    assert bloodtray.updates.read(200, r#"{ "version": "<b>1</b>" }"#) is .None
+    assert bloodtray.updates.read(200, r#"{ "version": "<b>1</b>" }"#) is .None && bloodtray.updates.read(200, r#"{ "version": "../1" }"#) is .None
     assert bloodtray.updates.read(404, r#"{ "version": "0.8.1" }"#) is .None && bloodtray.updates.read(0, "") is .None
+}
+
+test "a download is only taken whole" {
+    let hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    assert bloodtray.updates.is_intact(std.bytes.of_str("abc"), hash) && !bloodtray.updates.is_intact(std.bytes.of_str("abd"), hash)
+    assert !bloodtray.updates.is_intact([], "")
+}
+
+test "the app comes from the release that was announced" {
+    assert bloodtray.updates.package_url("0.9.1", .None) == "https://github.com/juanlatorre/bloodtray/releases/download/v0.9.1/BloodTray-arm64.zip"
+    assert bloodtray.updates.package_url("0.9.1", .Some("http://127.0.0.1:1/a/version.json")) == "http://127.0.0.1:1/a/BloodTray-arm64.zip"
+}
+
+test "only an installed app is replaced" {
+    assert bloodtray.updates.is_replaceable("/Applications/BloodTray.app") && !bloodtray.updates.is_replaceable("/src/build")
+    assert !bloodtray.updates.is_replaceable("/private/var/folders/x/AppTranslocation/1/d/BloodTray.app") && !bloodtray.updates.is_replaceable("/Volumes/BloodTray/BloodTray.app")
 }

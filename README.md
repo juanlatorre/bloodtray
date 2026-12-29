@@ -40,6 +40,8 @@ is based on [GTray](https://github.com/MatiasSanchezCabrera/gtray) by
 - **Passkeys.** Scan a code with your iPhone or Android phone and sign in with
   the passkey you already have.
 - **New mail notifications**, on or off for each account.
+- **Updates itself.** A new version downloads in the background and goes in with
+  one click, or the next time you quit.
 - **Links go where you expect.** External links open in your default browser,
   Compose gets its own window, downloads go to `~/Downloads`.
 
@@ -70,6 +72,9 @@ If you would rather not run an unnotarized app, [build it yourself](#build-from-
 
 It needs macOS 15 or later on Apple Silicon. For Windows, use the original
 [GTray](https://gtray.app).
+
+From 0.9.0 on, BloodTray updates itself. If you have an older version, download
+the new one by hand one last time.
 
 This is a young project, so expect rough edges. Please
 [report what breaks](https://github.com/juanlatorre/bloodtray/issues).
@@ -103,10 +108,12 @@ An app that asks you to sign in to Gmail deserves suspicion.
   no OAuth app and no API permission to grant.
 - **Unread counts come from Gmail's Atom feed**
   (`mail.google.com/mail/feed/atom`), read with your own session.
-- **One request goes somewhere other than Google:** a daily check of
-  `version.json` in this repo's latest release, with no identifiers and no
-  cookies. Turn it off in **BloodTray → Check for Updates Automatically**. A
-  passkey on an iPhone also goes through Apple's relay, encrypted.
+- **Updates come from this repo's releases.** BloodTray reads `version.json` when
+  it opens and once a day, and downloads the new version if there is one, with no
+  identifiers and no cookies. It installs only a file that matches the published
+  SHA-256 and has an intact signature. Turn it off in **BloodTray → Update
+  Automatically**.
+- **A passkey on an iPhone** goes through Apple's relay, encrypted.
 
 ### Signing in with a passkey
 
@@ -157,7 +164,7 @@ Other useful commands:
 ```sh
 blood check src                            # types, ownership, effects
 blood test src/                            # unit tests
-blood run bloodtray.bundle.main -- --dmg   # also build/BloodTray-arm64.dmg
+blood run bloodtray.bundle.main -- --dmg   # also the .dmg and the .zip
 ```
 
 [`CLAUDE.md`](./CLAUDE.md) explains the architecture and the decisions behind it,

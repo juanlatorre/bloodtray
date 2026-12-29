@@ -6,7 +6,7 @@ const WEBKIT: str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit
 
 /// What a finished request was for.
 @derive(Copy)
-pub enum Fetch { Poll { serial: u64, turn: u64 }, Validation, Update { is_manual: bool } }
+pub enum Fetch { Poll { serial: u64, turn: u64 }, Validation, Update { is_manual: bool }, Package }
 
 /// GETs `url` with the cookies in `cookies` (an `NSArray`) and nothing else: no cache, no
 /// identifiers. Answers on the main thread; status 0 is a network error.
@@ -27,6 +27,10 @@ priv fn fetch(url: str, cookies: Option<bloodtray.mac.Obj>, what: Fetch) needs {
     // With a session goes the browser it belongs to
     if cookies is .Some(_) { bloodtray.mac.Mac.set_header(request, bloodtray.mac.ns("$WEBKIT ${look() { w => w.agent.clone() }}"), bloodtray.mac.ns("User-Agent")) }
     let block = bloodtray.mac.Mac.response_block() { data, response, error =>
+        if what is .Package {
+            on_package(if response is .Some(r) && error is .None { bloodtray.mac.Mac.status_code(r) } else { 0 }, data)
+            return
+        }
         let status: i64 = 0
         let body = ""
         if error is .None && response is .Some(r) {
@@ -49,6 +53,7 @@ priv fn on_fetched(what: Fetch, status: i64, body: str) needs { bloodtray.mac.Li
         .Poll { serial, turn } => on_feed(serial, turn, bloodtray.feed.read(status, body))
         .Validation => on_validated(bloodtray.feed.read(status, body))
         .Update(is_manual) => on_version(is_manual, bloodtray.updates.read(status, body))
+        .Package => on_package(status, .None)
     }
 }
 
@@ -163,26 +168,28 @@ pub fn check_updates(is_manual: bool) needs { bloodtray.mac.Live, std.Unsafe } {
     fetch(std.sys.Env.var("BLOODTRAY_UPDATE_URL") ?? bloodtray.updates.VERSION_URL, .None, .Update(is_manual))
 }
 
-priv fn on_version(is_manual: bool, latest: Option<str>) needs { bloodtray.mac.Live, std.Unsafe } {
-    let .Some(version) = latest else {
+priv fn on_version(is_manual: bool, latest: Option<bloodtray.updates.Release>) needs { bloodtray.mac.Live, std.Unsafe } {
+    let .Some(release) = latest else {
         if is_manual {
             tell_person(.Warning, "Could not check for updates", "The latest release could not be read from GitHub. Check your connection and try again.")
         }
         return
     }
-    if !bloodtray.updates.is_newer(version, VERSION) {
+    if !bloodtray.updates.is_newer(release.version, VERSION) {
         if is_manual { tell_person(.Info, "You're up to date", "BloodTray $VERSION is the latest version.") }
         return
     }
-    edit() { w =>
-        w.app.update = .Some(version.clone())
-        if is_manual { w.app.config.dismissed_update_version = .None }
+    if is_manual {
+        edit() { w => w.app.config.dismissed_update_version = .None }
+        save()
     }
-    if is_manual { save() }
-    refresh()
-    if is_manual { show_update(version) }
+    on_newer(release, is_manual)
 }
 
 pub fn show_update(version: str) needs { bloodtray.mac.Live, std.Unsafe } {
+    if look({ w => w.app.is_update_ready }) {
+        ask(.Info, "BloodTray $version is ready", "You have $VERSION. Restarting takes a moment; your accounts and sessions are kept.", ["Restart", "Release Notes", "Later"], .Update)
+        return
+    }
     ask(.Info, "BloodTray $version is available", "You have $VERSION. The download replaces the app in /Applications; your accounts and sessions are kept.", ["Download", "Release Notes", "Later"], .Update)
 }

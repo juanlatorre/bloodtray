@@ -1,11 +1,13 @@
 /// Packages the app: `blood run bloodtray.bundle.main` builds and signs `build/BloodTray.app`, and with
-/// `-- --dmg` also the disk image for a release.
+/// `-- --dmg` also the disk image and the zip for a release.
 ///
 /// Signed for this Mac only unless `BLOODTRAY_SIGN_IDENTITY` names a certificate.
 namespace bloodtray.bundle
 
 const APP: str = "build/BloodTray.app"
 const DMG: str = "build/BloodTray-arm64.dmg"
+/// The same app, as the installed ones download it.
+const ZIP: str = "build/BloodTray-arm64.zip"
 
 /// What the build could not do.
 @derive(Eq, Show)
@@ -83,6 +85,7 @@ priv fn build(with_dmg: bool) needs { std.sys.Fs, std.sys.Process, std.sys.Env }
     sh("/usr/bin/codesign", sign)?
     sh("/usr/bin/codesign", ["--verify", "--strict", APP])?
     if !with_dmg { return }
+    sh("/usr/bin/ditto", ["-c", "-k", "--keepParent", APP, ZIP])?
     // The image shows the app beside a shortcut to where it goes
     let stage = "build/dmg"
     if std.sys.Fs.exists(stage)? { std.sys.Fs.remove_tree(stage)? }
@@ -106,5 +109,5 @@ pub fn main() needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } 
         std.sys.Stdio.eprintln("bloodtray bundle: $problem")
         std.sys.Process.exit(1)
     }
-    std.sys.Stdio.eprintln("built ${if with_dmg { "$APP and $DMG" } else { APP }}")
+    std.sys.Stdio.eprintln("built ${if with_dmg { "$APP, $DMG and $ZIP" } else { APP }}")
 }

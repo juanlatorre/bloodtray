@@ -5,7 +5,7 @@
 /// moment (`look`, `edit`) and never across a Cocoa call.
 namespace bloodtray.shell
 
-pub const VERSION: str = "0.8.0"
+pub const VERSION: str = "0.9.0"
 
 /// A window a page opened: compose, print, attachment, sign-in, Meet.
 @derive(Copy)
@@ -66,6 +66,9 @@ pub struct World {
     pub passkey: Option<Passkey> = .None
     pub passkeys: u64 = 0
     pub hide_after_fullscreen: bool = false
+    /// The newer version being fetched, and whether the person is waiting for it.
+    pub updating: Option<bloodtray.updates.Release> = .None
+    pub is_update_asked: bool = false
 }
 
 /// Key of the associated value that holds the box's handle.
@@ -243,7 +246,7 @@ pub fn on_ask(web: bloodtray.mac.Obj, ask: Ask) needs { bloodtray.mac.Live, std.
         "open-app" => { if bloodtray.route.App.from_key(ask.id) is .Some(app) { open_app(app) } }
         "select-tab" => select_tab(ask.id)
         "close-tab" => close_tab(ask.id)
-        "update-open" => { if look({ w => w.app.update.clone() }) is .Some(v) { show_update(v) } }
+        "update-open" => { if look({ w => w.app.update.clone() }) is .Some(v) { if look({ w => w.app.is_update_ready }) { restart_to_update() } else { show_update(v) } } }
         "update-dismiss" => {
             edit() { w => w.app.config.dismissed_update_version = w.app.update.clone() }
             save()

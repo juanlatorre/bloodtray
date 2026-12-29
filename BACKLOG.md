@@ -21,6 +21,7 @@ priority until agreed. For architecture and how the app works, see `CLAUDE.md`.
 - Rewritten in Blood on the system's WebKit (0.7.0); before that, Electron.
 - Renamed from GTray to BloodTray.
 - Sign in with a phone's passkey, and a sidebar that resizes (0.8.0).
+- Updates install themselves (0.9.0).
 - Redesign: one rail for accounts, tabs and apps, foldable; new icon.
 - Real profile photos, custom icon, packaged as a `.app`.
 - Near-instant counter updates when reading mail.

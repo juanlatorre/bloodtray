@@ -126,7 +126,7 @@ priv fn build_menu() needs { bloodtray.mac.Mac } {
     let _ = add(m, "Settings…", .Settings, ",")
     add_line(m)
     let _ = add(m, "Check for Updates…", .CheckUpdates)
-    bloodtray.mac.Mac.set_state(add(m, "Check for Updates Automatically", .ToggleUpdates), if is_automatic { 1 } else { 0 })
+    bloodtray.mac.Mac.set_state(add(m, "Update Automatically", .ToggleUpdates), if is_automatic { 1 } else { 0 })
     add_line(m)
     bloodtray.mac.Mac.set_services_menu(app, add_submenu(m, "Services"))
     add_line(m)

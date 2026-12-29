@@ -1,6 +1,6 @@
 Package {
     name: "bloodtray"
-    version: "0.8.0"
+    version: "0.9.0"
     entry: "bloodtray.main"
     src: "src"
     deps: [Dep { name: "objc", source: .Blood, allow_ffi: true }, Dep { name: "cbor", source: .Blood }]

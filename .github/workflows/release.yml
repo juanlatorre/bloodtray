@@ -1,5 +1,6 @@
 # Release: pushing a v* tag builds and publishes a GitHub Release with the
-# macOS .dmg (signed and notarized if the Apple secrets exist), plus checksums.
+# macOS .dmg (signed and notarized if the Apple secrets exist), the .zip that
+# installed apps update themselves with, plus checksums.
 #
 # Secrets for signing/notarizing (Settings -> Secrets and variables -> Actions):
 #   CSC_LINK                     "Developer ID Application" certificate (.p12) in base64
@@ -79,7 +80,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: mac-dmg
-          path: build/BloodTray-arm64.dmg
+          path: |
+            build/BloodTray-arm64.dmg
+            build/BloodTray-arm64.zip
           if-no-files-found: error
 
   publish:
@@ -97,9 +100,10 @@ jobs:
         run: |
           cd release
           shasum -a 256 * > checksums.txt
-          # What the in-app update check reads from the latest release
-          printf '{ "version": "%s" }\n' "${GITHUB_REF_NAME#v}" > version.json
-          cat checksums.txt
+          # What the installed apps read from the latest release to update themselves
+          printf '{ "version": "%s", "sha256": "%s" }\n' "${GITHUB_REF_NAME#v}" \
+            "$(shasum -a 256 BloodTray-arm64.zip | cut -d ' ' -f 1)" > version.json
+          cat checksums.txt version.json
 
       - name: Publish GitHub Release
         env:

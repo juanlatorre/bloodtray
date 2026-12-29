@@ -114,7 +114,11 @@ tray.onState((state) => {
   document.documentElement.classList.toggle('empty', !hasAccounts)
   $('welcome').hidden = hasAccounts
   $('update').hidden = !state.update
-  if (state.update) $('update').querySelector('strong').textContent = `BloodTray ${state.update.version} is out`
+  if (state.update) {
+    const { version, ready } = state.update
+    $('update').querySelector('strong').textContent = `BloodTray ${version} is ${ready ? 'ready' : 'out'}`
+    $('update').querySelector('small').textContent = ready ? 'Restart to update' : 'See what’s new or download it'
+  }
 })
 
 for (const [app, name] of Object.entries(APPS)) {

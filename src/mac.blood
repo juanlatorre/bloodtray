@@ -37,6 +37,7 @@ pub extern service Mac {
     fn sec_import(data: Obj, attributes: Obj, error: u64) -> Option<Obj> = "SecKeyCreateWithData"
     fn sec_agree(key: Obj, algorithm: Obj, peer: Obj, parameters: Obj, error: u64) -> Option<Obj> = "SecKeyCopyKeyExchangeResult"
     fn kill(pid: i32, signal: i32) -> i32 = "kill"
+    fn rename_with(from: std.ffi.CStr, to: std.ffi.CStr, flags: u32) -> i32 = "renamex_np"
     /// The word at `at`: how the code pointer of a block is read (`invoke`, 16 bytes in).
     @indirect fn call_void(fp: u64, block: Obj)
     @indirect fn call_i64(fp: u64, block: Obj, answer: i64)
@@ -166,6 +167,7 @@ pub extern service Mac {
     // Processes and the system
     @objc("mainBundle") fn main_bundle(o: Obj) -> Obj
     @objc("bundleIdentifier") fn bundle_id(o: Obj) -> Option<Obj>
+    @objc("bundlePath") fn bundle_path(o: Obj) -> Obj
     @objc("resourcePath") fn resource_path(o: Obj) -> Option<Obj>
     @objc("bundleWithPath:") fn bundle_at(o: Obj, p: Obj) -> Option<Obj>
     @objc("objectForInfoDictionaryKey:") fn info(o: Obj, k: Obj) -> Option<Obj>
@@ -504,6 +506,15 @@ pub fn qr_image(text: str) -> Option<Obj> needs { Mac } {
 }
 
 pub fn app() -> Obj needs { Mac } { Mac.shared_app(Mac.app_cls()) }
+
+/// Swaps two files or folders of one volume in a single step.
+pub fn trade_places(a: str, b: str) -> bool needs { Mac } {
+    provide { std.mem.Arena } {
+        let from = std.ffi.CStr.from_str(a) catch { _ => return false }
+        let to = std.ffi.CStr.from_str(b) catch { _ => return false }
+        Mac.rename_with(from, to, 2) == 0 // RENAME_SWAP
+    }
+}
 
 /// Opens `url` in the app macOS assigns to it.
 pub fn open_external(url: str) needs { Mac } {

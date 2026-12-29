@@ -1,0 +1,128 @@
+/// Updates that install themselves: the new app is downloaded and checked while this one runs, and
+/// takes its place when the person restarts or quits. A copy that can't be replaced that way still
+/// offers the disk image.
+namespace bloodtray.shell
+
+/// Where the new app waits, and the old one ends up. Beside the user data, so that both apps are on
+/// one volume and trade places in a single step.
+priv fn updates_dir() -> str needs { bloodtray.mac.Mac } { std.path.join(look() { w => w.app.dir.clone() }, "update") }
+
+/// The folder of the running app, `BloodTray.app`.
+priv fn own_path() -> str needs { bloodtray.mac.Mac } { bloodtray.mac.text(.Some(bloodtray.mac.Mac.bundle_path(bloodtray.mac.Mac.main_bundle(bloodtray.mac.Mac.bundle_cls())))) }
+
+/// Deletes what the last update left behind.
+pub fn clear_updates() needs { bloodtray.mac.Mac, std.sys.Fs } { let _ = try std.sys.Fs.remove_tree(updates_dir()) }
+
+priv fn is_ready(version: str) -> bool needs { bloodtray.mac.Mac } {
+    look() { w => w.app.is_update_ready && w.app.update == .Some(version.clone()) }
+}
+
+/// A newer version is out: gets it, or offers its download if this copy can't replace itself.
+pub fn on_newer(release: bloodtray.updates.Release, is_manual: bool) needs { bloodtray.mac.Live, std.Unsafe } {
+    if is_ready(release.version) {
+        if is_manual { show_update(release.version) }
+        return
+    }
+    if look({ w => w.updating is .Some(_) }) {
+        if is_manual { edit() { w => w.is_update_asked = true } }
+        return
+    }
+    edit() { w =>
+        w.updating = .Some(release.clone())
+        w.is_update_asked = is_manual
+    }
+    if release.sha256.is_empty() || !bloodtray.updates.is_replaceable(own_path()) {
+        end_update(false)
+        return
+    }
+    let feed = std.sys.Env.var("BLOODTRAY_UPDATE_URL")
+    fetch(bloodtray.updates.package_url(release.version, feed), .None, .Package)
+}
+
+pub fn on_package(status: i64, data: Option<bloodtray.mac.Obj>) needs { bloodtray.mac.Live, std.Unsafe } {
+    let .Some(release) = look() { w => w.updating.clone() } else { return }
+    let .Some(d) = data else {
+        end_update(false)
+        return
+    }
+    end_update(status == 200 && unpack(release, bloodtray.mac.bytes_of(d)))
+}
+
+/// Shows the version that was being fetched, ready to install or not.
+priv fn end_update(is_ready: bool) needs { bloodtray.mac.Live, std.Unsafe } {
+    let ended = edit() { w =>
+        match std.mem.replace(mut w.updating, .None) {
+            .Some(r) => {
+                w.app.update = .Some(r.version.clone())
+                w.app.is_update_ready = is_ready
+                Option.Some((r.version.clone(), w.is_update_asked))
+            }
+            .None => Option<(str, bool)>.None
+        }
+    }
+    let .Some((version, is_asked)) = ended else { return }
+    refresh()
+    if is_asked { show_update(version) }
+}
+
+/// The unpacked app of a version. Each has its own folder: Cocoa remembers what it read from a path.
+priv fn staged_app(version: str) -> str needs { bloodtray.mac.Mac } { std.path.join(std.path.join(updates_dir(), version), "BloodTray.app") }
+
+/// Unpacks a downloaded version, and answers whether it is that version of this app, whole.
+priv fn unpack(release: bloodtray.updates.Release, package: Vec<u8>) -> bool needs { bloodtray.mac.Mac, std.sys.Fs, std.sys.Process } {
+    if !bloodtray.updates.is_intact(package, release.sha256) { return false }
+    clear_updates()
+    let app = staged_app(release.version)
+    let dir = std.path.join(updates_dir(), release.version)
+    let zip = std.path.join(dir, "BloodTray.zip")
+    let is_unpacked = try {
+        std.sys.Fs.make_dir_all(dir)?
+        std.sys.Fs.write(zip, package)?
+        let _ = std.sys.Process.run(tool("/usr/bin/ditto", ["-x", "-k", zip.clone(), dir.clone()]))?
+        std.sys.Fs.remove(zip)?
+        let _ = std.sys.Process.run(tool("/usr/bin/codesign", ["--verify", "--strict", "--deep", app.clone()]))?
+        true
+    } catch { _ => false }
+    if !is_unpacked { return false }
+    let .Some(bundle) = bloodtray.mac.Mac.bundle_at(bloodtray.mac.Mac.bundle_cls(), bloodtray.mac.ns(app)) else { return false }
+    bloodtray.mac.text(bloodtray.mac.Mac.bundle_id(bundle)) == bloodtray.BUNDLE_ID
+        && bloodtray.mac.text(bloodtray.mac.Mac.info(bundle, bloodtray.mac.ns("CFBundleShortVersionString"))) == release.version
+}
+
+priv fn tool(program: str, args: Vec<str>) -> std.sys.Command {
+    let cmd = std.sys.command(program)
+    cmd.args = args.clone()
+    cmd
+}
+
+/// Trades places with the version that is ready. This process goes on from the old one's files.
+priv fn install_update() -> bool needs { bloodtray.mac.Mac } {
+    let version = edit() { w =>
+        let is_ready = w.app.is_update_ready
+        w.app.is_update_ready = false // once: a second trade would bring the old one back
+        if is_ready { w.app.update.clone() } else { Option<str>.None }
+    }
+    let .Some(v) = version else { return false }
+    bloodtray.mac.trade_places(staged_app(v), own_path())
+}
+
+/// Installs the version that is ready and opens it once this one has quit.
+pub fn restart_to_update() needs { bloodtray.mac.Live, std.Unsafe } {
+    if !install_update() {
+        refresh()
+        if look({ w => w.app.update.clone() }) is .Some(v) { show_update(v) } // now with the download
+        return
+    }
+    let task = bloodtray.mac.Mac.new(bloodtray.mac.Mac.task_cls())
+    bloodtray.mac.Mac.set_executable(task, bloodtray.mac.Mac.file_url(bloodtray.mac.Mac.url_cls(), bloodtray.mac.ns("/bin/sh")))
+    let wait = r#"while kill -0 "$1" 2>/dev/null; do sleep 0.1; done; exec /usr/bin/open "$2""#
+    bloodtray.mac.Mac.set_arguments(task, bloodtray.mac.list(["-c", wait, "bloodtray", "${std.sys.Process.pid()}", own_path()]))
+    let _ = bloodtray.mac.Mac.launch(task, 0)
+    bloodtray.mac.Mac.release(task)
+    bloodtray.mac.Mac.terminate(bloodtray.mac.app(), .None)
+}
+
+/// The app is quitting: a version that is ready goes in, unless the person hid it.
+pub fn install_on_quit() needs { bloodtray.mac.Mac } {
+    if look({ w => w.app.offered_update() is .Some(_) }) { let _ = install_update() }
+}

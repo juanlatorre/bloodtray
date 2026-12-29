@@ -36,6 +36,8 @@ pub struct App {
     pub docs: u64 = 0
     /// Latest published version, when newer than ours.
     pub update: Option<str> = .None
+    /// It is downloaded and checked: a restart installs it.
+    pub is_update_ready: bool = false
 }
 
 /// What a feed answer changed.
@@ -220,13 +222,19 @@ pub struct SideAccount {
 pub struct SideTab { pub id: str, pub app: str, pub title: Option<str> }
 
 @derive(std.Json)
-priv struct SideUpdate { version: str }
+priv struct SideUpdate { version: str, ready: bool }
 
 @derive(std.Json)
 priv struct SideTabs { open: Vec<SideTab>, active: str }
 
 @derive(std.Json)
 priv struct Side { accounts: Vec<SideAccount>, update: Option<SideUpdate>, tabs: Option<SideTabs>, compact: bool, rail: i64 }
+
+/// The newer version, unless the person hid it.
+pub fn App.offered_update(a: App) -> Option<str> {
+    if a.update == a.config.dismissed_update_version { return .None }
+    a.update.clone()
+}
 
 /// The sidebar page's state. `tabs` is the active account's strip, whose document titles only the
 /// web views know.
@@ -248,9 +256,7 @@ pub fn App.side_json(a: App, tabs: Vec<SideTab>) -> str {
         })
     }
     let update: Option<SideUpdate> = .None
-    if a.update is .Some(version) && a.config.dismissed_update_version != .Some(version.clone()) {
-        update = .Some(SideUpdate { version: version.clone() })
-    }
+    if a.offered_update() is .Some(version) { update = .Some(SideUpdate { version, ready: a.is_update_ready }) }
     let strip: Option<SideTabs> = .None
     if active is .Some(i) { strip = .Some(SideTabs { open: tabs.clone(), active: a.slots[i].strip.active.clone() }) }
     std.json.encode(Side { accounts, update, tabs: strip, compact: a.config.compact, rail: a.config.rail() })

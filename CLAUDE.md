@@ -25,7 +25,7 @@ blood check src                       # types, ownership, effects
 blood test src/                       # unit tests
 blood run bloodtray.main                   # run from source (no notifications: those need the .app)
 blood run bloodtray.bundle.main            # build and sign build/BloodTray.app
-blood run bloodtray.bundle.main -- --dmg   # also build/BloodTray-arm64.dmg
+blood run bloodtray.bundle.main -- --dmg   # also the .dmg and the .zip of a release
 build/BloodTray.app/Contents/MacOS/BloodTray --smoke # start, print SMOKE_OK, quit
 ```
 
@@ -56,6 +56,7 @@ src/
   window.blood    launch, main window, traffic lights, close/hide, quit
   views.blood     web views: tabs, popups, links, permissions, downloads, zoom, photos
   mail.blood      feed polling, notifications, update check
+  install.blood   downloads, checks and installs a new version
   menu.blood      menu bar, account menu, right-click menu, print
   overlays.blood  rail page, tooltip, find bar, settings
   dialogs.blood   sheets, JavaScript alerts, file picker
@@ -70,7 +71,7 @@ src/
   feed.blood      Atom feed -> unread count, account email, newest mail
   route.blood     where a link goes
   tabs.blood      the tab strip of an account
-  updates.blood   version.json comparison
+  updates.blood   version.json: what is newer, where it is, whether it arrived whole
   hybrid.blood    the bytes of that passkey protocol (CTAP 2.2 hybrid)
   imports.blood   reading and decrypting Chrome's cookies
   journal.blood   log of imported sessions
@@ -80,7 +81,7 @@ ui/               the app's pages, plus the scripts injected into web pages
   bridge.js               what the pages can ask the app to do
 assets/           icon.svg and the icon.icns made from it
 .github/workflows/
-  release.yml             v* tag -> test, .dmg, checksums -> GitHub Release
+  release.yml             v* tag -> test, .dmg, .zip, checksums -> GitHub Release
                           (signs/notarizes only if the Apple secrets exist)
 ```
 
@@ -125,6 +126,15 @@ assets/           icon.svg and the icon.icns made from it
   (`conditional`) is left to WebKit; no creation, no USB keys. macOS kills a
   process that uses Bluetooth without `NSBluetoothAlwaysUsageDescription`, so it
   only scans from the `.app`.
+
+- **Updates:** two seconds after launch, and once a day, `version.json` is read. A
+  newer version's `.zip` is fetched into `update/<version>/` of the data folder
+  and taken only if its SHA-256, code signature, bundle id and version are right.
+  Then `renamex_np` swaps it with the running app in one step, on **Restart to
+  update** or on quit, and the old one is deleted at the next launch. It is the
+  whole app, not a delta: the `.zip` is 0.8 MB. If anything fails, or the app runs from a
+  disk image, the sidebar offers the `.dmg` as before. The files carry no
+  quarantine flag, so macOS does not ask to approve each version.
 
 - **Memory across the Cocoa boundary:** what `alloc`, `new` or `copy` answers is
   released by hand; completion handlers that outlive their callback are kept

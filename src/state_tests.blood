@@ -112,7 +112,9 @@ test "the pages get the shape they read" {
     let a = app(["ana@example.com", ""])
     a.update = .Some("9.0.0")
     let json = a.side_json([bloodtray.state.SideTab { id: "gmail", app: "gmail", title: .None }])
-    assert json == r##"{"accounts":[{"id":"id0","name":"Account 1","email":"ana@example.com","color":"#2f6fde","photoUrl":null,"unread":0,"authError":false,"active":true,"pending":false},{"id":"id1","name":"Account 2","email":null,"color":"#1c8a5a","photoUrl":null,"unread":0,"authError":false,"active":false,"pending":true}],"update":{"version":"9.0.0"},"tabs":{"open":[{"id":"gmail","app":"gmail","title":null}],"active":"gmail"},"compact":false,"rail":232}"##
+    assert json == r##"{"accounts":[{"id":"id0","name":"Account 1","email":"ana@example.com","color":"#2f6fde","photoUrl":null,"unread":0,"authError":false,"active":true,"pending":false},{"id":"id1","name":"Account 2","email":null,"color":"#1c8a5a","photoUrl":null,"unread":0,"authError":false,"active":false,"pending":true}],"update":{"version":"9.0.0","ready":false},"tabs":{"open":[{"id":"gmail","app":"gmail","title":null}],"active":"gmail"},"compact":false,"rail":232}"##
+    a.is_update_ready = true
+    assert a.side_json([]).contains(r#""update":{"version":"9.0.0","ready":true}"#)
     a.config.dismissed_update_version = .Some("9.0.0")
     assert a.side_json([]).contains(r#""update":null"#)
     assert bloodtray.state.App.new("/d", bloodtray.config.Data {}).side_json([]) == r#"{"accounts":[],"update":null,"tabs":null,"compact":false,"rail":232}"#
