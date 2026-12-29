@@ -37,6 +37,8 @@ pub extern service Hub {
     @c_symbol("bloodtray_download_failed") fn download_failed() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, Option<bloodtray.mac.Obj>) -> ()>
     @c_symbol("bloodtray_present") fn present() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
     @c_symbol("bloodtray_notification_click") fn notification_click() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
+    @c_symbol("bloodtray_radio") fn radio() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
+    @c_symbol("bloodtray_advert") fn advert() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
     @c_symbol("bloodtray_will_open_menu") fn will_open_menu() -> std.ffi.CFn<fn(bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) -> ()>
 }
 
@@ -47,7 +49,7 @@ priv fn method(cls: bloodtray.mac.Obj, selector: std.ffi.CStr, code: u64, types:
 /// Registers the delegate's class and answers the one instance, which lives as long as the app.
 pub fn new_hub() -> Option<bloodtray.mac.Obj> needs { bloodtray.mac.Mac, Hub } {
     let .Some(cls) = bloodtray.mac.Mac.allocate_pair(bloodtray.mac.Mac.object_cls(), c"BloodTrayHub", 0) else { return .None }
-    for name in [c"NSApplicationDelegate", c"NSWindowDelegate", c"WKNavigationDelegate", c"WKUIDelegate", c"WKDownloadDelegate", c"WKScriptMessageHandler", c"UNUserNotificationCenterDelegate"] {
+    for name in [c"NSApplicationDelegate", c"NSWindowDelegate", c"WKNavigationDelegate", c"WKUIDelegate", c"WKDownloadDelegate", c"WKScriptMessageHandler", c"UNUserNotificationCenterDelegate", c"CBCentralManagerDelegate"] {
         if bloodtray.mac.Mac.get_protocol(name) is .Some(p) { let _ = bloodtray.mac.Mac.add_protocol(cls, p) }
     }
     // Application
@@ -91,6 +93,9 @@ pub fn new_hub() -> Option<bloodtray.mac.Obj> needs { bloodtray.mac.Mac, Hub } {
     // Notifications
     method(cls, c"userNotificationCenter:willPresentNotification:withCompletionHandler:", std.ffi.CFn.raw(Hub.present()), c"v@:@@@?")
     method(cls, c"userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:", std.ffi.CFn.raw(Hub.notification_click()), c"v@:@@@?")
+    // Bluetooth
+    method(cls, c"centralManagerDidUpdateState:", std.ffi.CFn.raw(Hub.radio()), c"v@:@")
+    method(cls, c"centralManager:didDiscoverPeripheral:advertisementData:RSSI:", std.ffi.CFn.raw(Hub.advert()), c"v@:@@@@")
     bloodtray.mac.Mac.register_pair(cls)
     .Some(bloodtray.mac.Mac.new(cls))
 }
@@ -188,7 +193,7 @@ pub fn cb_message(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, controller: b
             on_ask(web, ask)
         } else {
             let said = std.json.decode<Said>(body) catch { std.json.Bad { .. } => return }
-            on_said(web, said)
+            on_said(web, bloodtray.mac.Mac.frame_info(message), said)
         }
     } }
 }
@@ -333,6 +338,24 @@ pub fn cb_notification_click(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, ce
         reply.send(.Done)
     } }
 }
+
+// ---- Bluetooth ----
+
+@c_fn("bloodtray_radio")
+pub fn cb_radio(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, radio: bloodtray.mac.Obj) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } { on_radio(radio) } }
+}
+
+@c_fn("bloodtray_advert")
+pub fn cb_advert(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, radio: bloodtray.mac.Obj, device: bloodtray.mac.Obj, advert: bloodtray.mac.Obj, strength: bloodtray.mac.Obj) {
+    provide { std.Unsafe } { provide { bloodtray.mac.Live } {
+        let .Some(services) = bloodtray.mac.Mac.lookup(advert, bloodtray.mac.ns("kCBAdvDataServiceData")) else { return }
+        let all = bloodtray.mac.Mac.values(services)
+        for i in 0..bloodtray.mac.Mac.count(all) { on_advert(bloodtray.mac.bytes_of(bloodtray.mac.Mac.at(all, i))) }
+    } }
+}
+
+// ---- menus ----
 
 @c_fn("bloodtray_will_open_menu")
 pub fn cb_will_open_menu(this: bloodtray.mac.Obj, cmd: bloodtray.mac.Obj, menu: bloodtray.mac.Obj, event: bloodtray.mac.Obj) {

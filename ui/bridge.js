@@ -16,6 +16,7 @@ const { tray, settings, findbar } = (() => {
     // The main window (index.html)
     tray: {
       onState: listen('state'),
+      onRail: (listener) => void (listeners.rail = listener),
       addAccount: () => send('add-account'),
       selectAccount: (id) => send('select-account', { id }),
       accountMenu: (id) => send('account-menu', { id }),
@@ -27,6 +28,7 @@ const { tray, settings, findbar } = (() => {
       openUpdate: () => send('update-open'),
       dismissUpdate: () => send('update-dismiss'),
       toggleCompact: () => send('toggle-compact'),
+      dragRail: (x, on) => send('drag-rail', { x, on }),
       dragWindow: () => send('drag-window'),
       zoomWindow: () => send('zoom-window'),
     },

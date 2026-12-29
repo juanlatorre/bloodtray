@@ -58,3 +58,18 @@ test "the local part of an address" {
     assert bloodtray.config.local_part("ana.b@example.com") == "ana.b"
     assert bloodtray.config.local_part("no-at") == "no-at"
 }
+
+test "the sidebar's edge sizes it within limits, and folds it when it gets too narrow" {
+    let d = bloodtray.config.Data {}
+    assert d.rail() == 232 && !d.compact
+    d.drag_rail(300.4)
+    assert d.rail() == 300 && !d.compact
+    d.drag_rail(150.0)
+    assert d.rail() == 180 && !d.compact
+    d.drag_rail(9_000.0)
+    assert d.rail() == 380
+    d.drag_rail(100.0)
+    assert d.compact && d.rail() == 380 // the width it opens to again
+    d.rail_width = -5 // edited by hand
+    assert d.rail() == 180
+}

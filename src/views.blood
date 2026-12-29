@@ -129,7 +129,8 @@ priv fn mail_view(frame: objc.CgRect, conf: bloodtray.mac.Obj) -> bloodtray.mac.
 }
 
 /// Ends a web view: its page closes (a Meet call hangs up) once Cocoa lets go of it.
-priv fn drop_view(web: bloodtray.mac.Obj) needs { bloodtray.mac.Mac } {
+priv fn drop_view(web: bloodtray.mac.Obj) needs { bloodtray.mac.Live, std.Unsafe } {
+    drop_passkey(web)
     let hub = edit() { w =>
         w.loading.retain { v => v != web }
         if w.pointed is .Some(p) && p.web == web { w.pointed = .None }
@@ -193,10 +194,30 @@ pub fn open_inboxes() needs { bloodtray.mac.Live } {
     for serial in look({ w => [s.serial for s in w.app.slots] }) { let _ = open_inbox(serial) }
 }
 
-/// Switches the rail between names and faces only, and gives the mail the difference.
+/// Switches the rail between names and faces only.
 pub fn toggle_compact() needs { bloodtray.mac.Live, std.Unsafe } {
-    let (window, views) = edit() { w =>
-        w.app.config.compact = !w.app.config.compact
+    edit() { w => w.app.config.compact = !w.app.config.compact }
+    settle_rail()
+}
+
+/// The rail's edge is being dragged, or was let go at `x`. On the way only what can be seen follows.
+pub fn drag_rail(x: f64, is_done: bool) needs { bloodtray.mac.Live, std.Unsafe } {
+    let before = rail_width()
+    edit() { w => w.app.config.drag_rail(x) }
+    if is_done {
+        settle_rail()
+        return
+    }
+    if rail_width() == before { return }
+    let (window, rail, is_compact) = look() { w => (w.window, w.rail, w.app.config.compact) }
+    if active_view() is .Some(v) { bloodtray.mac.Mac.set_frame(v, mail_frame(bloodtray.mac.Mac.content(window))) }
+    place_window_buttons()
+    if is_compact || before == RAIL_COMPACT { refresh() } else { tell(rail, "rail", "${rail_width()}") }
+}
+
+/// Gives the mail what the rail leaves, and keeps the rail's shape.
+priv fn settle_rail() needs { bloodtray.mac.Live, std.Unsafe } {
+    let (window, views) = look() { w =>
         let all: Vec<bloodtray.mac.Obj> = []
         for s in w.app.slots {
             for t in s.strip.tabs { all.push(t.view) }
@@ -300,7 +321,7 @@ pub fn close_tab(key: str) needs { bloodtray.mac.Live, std.Unsafe } {
 }
 
 /// Closes every tab and window of an account.
-pub fn close_account_views(serial: u64) needs { bloodtray.mac.Mac } {
+pub fn close_account_views(serial: u64) needs { bloodtray.mac.Live, std.Unsafe } {
     let (views, windows) = edit() { w =>
         let views: Vec<bloodtray.mac.Obj> = []
         if w.app.index(serial) is .Some(i) {
@@ -371,7 +392,7 @@ priv fn open_popup(serial: u64, tabs: bool, conf: bloodtray.mac.Obj, width: f64,
 }
 
 /// The window of a popup is closing: lets go of its view.
-pub fn on_window_closing(window: bloodtray.mac.Obj) needs { bloodtray.mac.Mac } {
+pub fn on_window_closing(window: bloodtray.mac.Obj) needs { bloodtray.mac.Live, std.Unsafe } {
     let gone = edit() { w =>
         let hit: Option<bloodtray.mac.Obj> = .None
         for p in w.popups {
@@ -465,7 +486,8 @@ pub fn decide_response(response: bloodtray.mac.Obj) -> i64 needs { bloodtray.mac
     ALLOW
 }
 
-pub fn on_committed(web: bloodtray.mac.Obj) needs { bloodtray.mac.Mac } {
+pub fn on_committed(web: bloodtray.mac.Obj) needs { bloodtray.mac.Live, std.Unsafe } {
+    drop_passkey(web)
     let url = bloodtray.mac.address(bloodtray.mac.Mac.url_of(web))
     edit() { w =>
         w.loading.retain { v => v != web }
@@ -491,7 +513,8 @@ pub fn on_loaded(web: bloodtray.mac.Obj) needs { bloodtray.mac.Live, std.Unsafe 
 }
 
 /// The process behind a page died (memory pressure, a crash): load it again.
-pub fn on_process_gone(web: bloodtray.mac.Obj) needs { bloodtray.mac.Mac } {
+pub fn on_process_gone(web: bloodtray.mac.Obj) needs { bloodtray.mac.Live, std.Unsafe } {
+    drop_passkey(web)
     on_load_failed(web)
     let _ = bloodtray.mac.Mac.reload(web)
 }

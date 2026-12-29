@@ -1,0 +1,388 @@
+/// Signing in with a passkey that lives on a phone: the computer's side of the "hybrid" transport
+/// of CTAP 2.2, the one behind the QR code browsers show.
+///
+/// The code carries a secret. The phone answers with an encrypted Bluetooth advert, which proves it
+/// is near and says which tunnel server it waits at (Apple's or Google's). Both ends then agree on
+/// keys (Noise KNpsk0 over P-256), so the server only relays what it can't read, and one CTAP
+/// request goes through. This file has the bytes; passkey.blood has the Bluetooth, the socket, the
+/// elliptic curve and the window.
+namespace bloodtray.hybrid
+
+/// Length of an uncompressed P-256 point, and of the tag that seals a message.
+const POINT: u64 = 65
+const TAG: u64 = 16
+/// Length of an advert: one AES block and the start of its HMAC.
+const ADVERT: u64 = 20
+
+/// What the secrets are derived for (the numbers are the protocol's).
+@derive(Copy)
+priv enum Purpose { AdvertKey, TunnelId, Psk }
+
+priv fn bytes(s: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(s.len)
+    for b in s { out.push(b) }
+    out
+}
+
+priv fn join(a: [u8], b: [u8]) -> Vec<u8> {
+    let out = bytes(a)
+    for x in b { out.push(x) }
+    out
+}
+
+pub fn url64(b: [u8]) -> str { std.enc.base64_str(b, .UrlNoPad) }
+
+pub fn from_url64(s: str) -> Option<Vec<u8>> {
+    .Some(std.enc.base64_decode_vec(std.bytes.of_str(s), .UrlNoPad) catch { std.Malformed { .. } => return .None })
+}
+
+priv fn hkdf(ikm: [u8], salt: [u8], info: [u8], len: u64) -> Vec<u8> {
+    std.crypto.hkdf_sha256_expand(std.crypto.hkdf_sha256_extract(salt, ikm), info, len) catch { _ => [] }
+}
+
+priv fn derive(secret: [u8], salt: [u8], what: Purpose, len: u64) -> Vec<u8> {
+    let info: Vec<u8> = [match what {
+        .AdvertKey => 1
+        .TunnelId => 2
+        .Psk => 3
+    }, 0, 0, 0]
+    hkdf(secret, salt, info, len)
+}
+
+// ---- the QR code ----
+
+/// Bytes as decimal digits, seven bytes to seventeen digits: QR codes pack digits tighter.
+pub fn digits(data: [u8]) -> str {
+    let widths: [u64; 8] = [0, 3, 5, 8, 10, 13, 15, 17]
+    let out = ""
+    let at: u64 = 0
+    while at < data.len {
+        let n = std.num.min(data.len - at, 7)
+        let v: u64 = 0
+        for i in 0..n { v = v | (data[at + i].to_u64() << (8 * i)) }
+        let text = "$v"
+        for _ in text.len()..widths[n] { out.push("0") }
+        out.push(text)
+        at += n
+    }
+    out
+}
+
+/// What the QR code says. `identity` is this sign-in's public key, uncompressed; `now` is Unix time.
+pub fn qr_text(secret: [u8], identity: [u8], now: u64) -> str {
+    let compressed: Vec<u8> = [if identity[POINT - 1] & 1 == 0 { 2 } else { 3 }]
+    for b in identity[1..33] { compressed.push(b) }
+    let e = cbor.Encoder.new()
+    e.map(6)
+    e.u64(0)
+    e.bytes(compressed)
+    e.u64(1)
+    e.bytes(secret)
+    e.u64(2) // tunnel servers known by number
+    e.u64(2)
+    e.u64(3)
+    e.u64(now)
+    e.u64(4) // no linking: every sign-in shows a new code
+    e.bool(false)
+    e.u64(5)
+    e.text("ga")
+    "FIDO:/${digits(e.finish())}"
+}
+
+// ---- the advert ----
+
+pub struct Advert {
+    /// Address of the phone's end of the tunnel.
+    pub url: str
+    pub psk: Vec<u8>
+}
+
+/// Reads a Bluetooth advert; `.None` unless it answers the QR code made from `secret`.
+pub fn read_advert(data: [u8], secret: [u8]) -> Option<Advert> needs { bloodtray.imports.CommonCrypto } {
+    if data.len < ADVERT { return .None }
+    let keys = derive(secret, b"", .AdvertKey, 64)
+    if keys.len() != 64 { return .None }
+    let mac = std.crypto.hmac_sha256(keys.view_of()[32..64], data[0..16])
+    if !std.crypto.ct_eq(mac[0..4], data[16..ADVERT]) { return .None }
+    let .Some(plain) = bloodtray.imports.aes_block_decrypt(keys.view_of()[0..32], data[0..16]) else { return .None }
+    if plain[0] != 0 { return .None } // reserved for what this version does not know
+    let .Some(domain) = tunnel_domain(plain[14].to_u64() | (plain[15].to_u64() << 8)) else { return .None }
+    let route = std.text.ascii_upper_str(std.enc.hex_str(plain.view_of()[11..14]))
+    let tunnel = std.text.ascii_upper_str(std.enc.hex_str(derive(secret, b"", .TunnelId, 16)))
+    .Some(Advert { url: "wss://$domain/cable/connect/$route/$tunnel", psk: derive(secret, plain, .Psk, 32) })
+}
+
+/// The first two servers are Google's and Apple's; from 256 on, names are made from the number.
+pub fn tunnel_domain(n: u64) -> Option<str> {
+    if n == 0 { return .Some("cable.ua5v.com") }
+    if n == 1 { return .Some("cable.auth.com") }
+    if n < 256 { return .None }
+    let seed = bytes(b"caBLEv2 tunnel server domain")
+    seed.push((n & 0xff).to_u8())
+    seed.push((n >> 8).to_u8())
+    seed.push(0)
+    let hash = std.crypto.sha256(seed)
+    let v: u64 = 0
+    for i in 0..8 { v = v | (hash[i].to_u64() << (8 * i)) }
+    let ends = ["com", "org", "net", "info"]
+    let end = ends[v & 3].clone()
+    v = v >> 2
+    let alphabet = "abcdefghijklmnopqrstuvwxyz234567"
+    let name = ""
+    while v != 0 {
+        let i = v & 31
+        name.push(alphabet[i..i + 1])
+        v = v >> 5
+    }
+    .Some("cable.$name.$end")
+}
+
+// ---- the handshake ----
+
+pub struct Noise { priv hash: Vec<u8>, priv chain: Vec<u8>, priv key: Vec<u8> }
+
+priv fn Noise.mix_hash(mut n: Noise, data: [u8]) { n.hash = bytes(std.crypto.sha256(join(n.hash, data))) }
+
+priv fn Noise.mix_key(mut n: Noise, data: [u8]) {
+    let out = hkdf(data, n.chain, b"", 64)
+    n.chain = bytes(out.view_of()[0..32])
+    n.key = bytes(out.view_of()[32..64])
+}
+
+priv fn seal(key: [u8], nonce: [u8], extra: [u8], plain: [u8]) -> Option<Vec<u8>> {
+    let out = std.bytes.Bytes.new()
+    std.crypto.aes_gcm_seal(key, nonce, extra, plain, mut out) catch { _ => return .None }
+    .Some(bytes(out.view_of()))
+}
+
+priv fn open(key: [u8], nonce: [u8], extra: [u8], sealed: [u8]) -> Option<Vec<u8>> {
+    let out = std.bytes.Bytes.new()
+    std.crypto.aes_gcm_open(key, nonce, extra, sealed, mut out) catch { _ => return .None }
+    .Some(bytes(out.view_of()))
+}
+
+priv fn zeros(n: u64) -> Vec<u8> { Vec.filled(n, 0) }
+
+/// Starts the handshake with two public keys of ours: the one in the QR code and a new one.
+/// Answers the message for the phone.
+pub fn start(psk: [u8], identity: [u8], ephemeral: [u8]) -> Option<(Noise, Vec<u8>)> {
+    let name = join(b"Noise_KNpsk0_P256_AESGCM_SHA256", b"\0")
+    let n = Noise { hash: name.clone(), chain: name, key: [] }
+    n.mix_hash(b"\x01") // the phone scanned a code, as opposed to being a linked one
+    n.mix_hash(identity)
+    let out = hkdf(psk, n.chain, b"", 96)
+    n.chain = bytes(out.view_of()[0..32])
+    n.mix_hash(out.view_of()[32..64])
+    n.key = bytes(out.view_of()[64..96])
+    n.mix_hash(ephemeral)
+    n.mix_key(ephemeral)
+    let .Some(tag) = seal(n.key, zeros(12), n.hash, b"") else { return .None }
+    n.mix_hash(tag)
+    .Some((n, join(ephemeral, tag)))
+}
+
+/// The public key in the phone's answer.
+pub fn peer_point(answer: [u8]) -> Option<Vec<u8>> {
+    if answer.len != POINT + TAG { return .None }
+    .Some(bytes(answer[0..POINT]))
+}
+
+/// Ends the handshake. `ephemeral` and `identity` are what each of our keys shares with the phone's.
+/// `.None` when the other end is not the phone that read the code.
+pub fn finish(noise: Noise, answer: [u8], ephemeral: [u8], identity: [u8]) -> Option<Channel> {
+    let .Some(peer) = peer_point(answer) else { return .None }
+    let n = Noise { hash: noise.hash.clone(), chain: noise.chain.clone(), key: [] }
+    n.mix_hash(peer)
+    n.mix_key(peer)
+    n.mix_key(ephemeral)
+    n.mix_key(identity)
+    if open(n.key, zeros(12), n.hash, answer[POINT..]) is .None { return .None }
+    let keys = hkdf(b"", n.chain, b"", 64)
+    .Some(Channel { write: bytes(keys.view_of()[0..32]), read: bytes(keys.view_of()[32..64]) })
+}
+
+/// The encrypted channel to the phone.
+pub struct Channel {
+    priv write: Vec<u8>
+    priv read: Vec<u8>
+    priv written: u64 = 0
+    priv received: u64 = 0
+    /// Phones before protocol 2.1 send bare CTAP messages, without a type byte.
+    priv is_old: bool = false
+}
+
+priv fn nonce(count: u64) -> Vec<u8> {
+    let out = zeros(8)
+    for shift in [24u64, 16u64, 8u64, 0u64] { out.push(((count >> shift) & 0xff).to_u8()) }
+    out
+}
+
+/// Messages are padded to a multiple of 32 bytes; the last byte says how much was added.
+pub fn Channel.seal(mut c: Channel, message: [u8]) -> Option<Vec<u8>> {
+    let padded = bytes(message)
+    let extra = 31 - message.len % 32
+    for _ in 0..extra { padded.push(0) }
+    padded.push(extra.to_u8())
+    let out = seal(c.write, nonce(c.written), b"", padded)
+    c.written += 1
+    out
+}
+
+pub fn Channel.open(mut c: Channel, sealed: [u8]) -> Option<Vec<u8>> {
+    let .Some(padded) = open(c.read, nonce(c.received), b"", sealed) else { return .None }
+    c.received += 1
+    if padded.is_empty() { return .None }
+    let extra = padded[padded.len() - 1].to_u64()
+    if extra + 1 > padded.len() { return .None }
+    .Some(bytes(padded.view_of()[0..padded.len() - 1 - extra]))
+}
+
+/// Reads the phone's first message, which describes it. Answers whether it takes CTAP requests.
+pub fn Channel.greet(mut c: Channel, message: [u8]) -> bool {
+    let hello = cbor.decode(message) catch {
+        _ => {
+            c.is_old = true
+            return message.len > 0
+        }
+    }
+    if hello.get_u64(3) is .Some(.Array(features)) {
+        for f in features { if f is .Text(t) && t == "ctap" { return true } }
+        return false
+    }
+    hello.get_u64(1) is .Some(_)
+}
+
+/// Seals a CTAP request.
+pub fn Channel.ask(mut c: Channel, request: [u8]) -> Option<Vec<u8>> {
+    if c.is_old { c.seal(request) } else { c.seal(join(b"\x01", request)) }
+}
+
+/// Seals the goodbye, after which the phone closes its side.
+pub fn Channel.bye(mut c: Channel) -> Option<Vec<u8>> { if c.is_old { .None } else { c.seal(b"\0") } }
+
+/// What a later message from the phone is.
+pub enum Message { Answer { v: Vec<u8> }, Aside, Bad }
+
+pub fn Channel.hear(mut c: Channel, sealed: [u8]) -> Message {
+    let .Some(plain) = c.open(sealed) else { return .Bad }
+    if c.is_old { return .Answer(plain) }
+    if plain.is_empty() { return .Bad }
+    match plain[0] {
+        1 => .Answer(bytes(plain.view_of()[1..]))
+        2 => .Aside // an offer to link the phone, which was not asked for
+        _ => .Bad
+    }
+}
+
+// ---- WebAuthn ----
+
+/// What a page asked `navigator.credentials.get` for (see ui/mail-page.js). Binary values are
+/// base64url.
+@derive(std.Json)
+pub struct Request {
+    pub id: str
+    pub rp: str = ""
+    pub challenge: str = ""
+    pub allow: Vec<str> = []
+    pub verify: bool = true
+}
+
+/// Whether a page on `host` may use the passkeys of `rp`: its own, or a parent domain's.
+pub fn may_claim(host: str, rp: str) -> bool {
+    if rp.is_empty() { return false }
+    host == rp || (rp.contains(".") && host.ends_with(".$rp"))
+}
+
+/// The page's origin, or `.None` where passkeys don't work: they need https, or this Mac.
+pub fn origin(scheme: str, host: str, port: i64) -> Option<str> {
+    if host.is_empty() || !(scheme == "https" || (scheme == "http" && host == "localhost")) { return .None }
+    let is_usual = port == 0 || (scheme == "https" && port == 443) || (scheme == "http" && port == 80)
+    .Some(if is_usual { "$scheme://$host" } else { "$scheme://$host:$port" })
+}
+
+/// `clientDataJSON`: what the phone signs a hash of, and the site checks.
+pub fn client_data(challenge: [u8], origin: str) -> str {
+    "{\"type\":\"webauthn.get\",\"challenge\":\"${url64(challenge)}\",\"origin\":\"$origin\",\"crossOrigin\":false}"
+}
+
+/// The CTAP request for a signature.
+pub fn get_assertion(rp: str, client_data: str, allow: Vec<Vec<u8>>, verify: bool) -> Vec<u8> {
+    let e = cbor.Encoder.new()
+    e.map(if allow.is_empty() { 3 } else { 4 })
+    e.u64(1)
+    e.text(rp)
+    e.u64(2)
+    e.bytes(std.crypto.sha256(std.bytes.of_str(client_data)))
+    if !allow.is_empty() {
+        e.u64(3)
+        e.array(allow.len())
+        for id in allow {
+            e.map(2)
+            e.text("id")
+            e.bytes(id)
+            e.text("type")
+            e.text("public-key")
+        }
+    }
+    e.u64(5)
+    e.map(if verify { 2 } else { 1 })
+    e.text("up")
+    e.bool(true)
+    if verify {
+        e.text("uv")
+        e.bool(true)
+    }
+    join(b"\x02", e.finish())
+}
+
+pub struct Assertion {
+    pub id: Vec<u8>
+    pub auth_data: Vec<u8>
+    pub signature: Vec<u8>
+    pub user: Option<Vec<u8>> = .None
+}
+
+@derive(Eq, Show)
+pub enum Refusal { NoPasskey, Declined, Broken }
+
+/// Reads the phone's answer. With a single passkey allowed it may leave out which one it used.
+pub fn read_assertion(answer: [u8], allow: Vec<Vec<u8>>) -> Assertion fails { Refusal } {
+    if answer.len == 0 { fail .Broken }
+    if answer[0] == 0x2e { fail .NoPasskey }
+    if answer[0] != 0 { fail .Declined }
+    let all = cbor.decode(answer[1..]) catch { _ => fail Refusal.Broken }
+    let .Some(.Bytes(auth_data)) = all.get_u64(2) else { fail .Broken }
+    let .Some(.Bytes(signature)) = all.get_u64(3) else { fail .Broken }
+    let id: Vec<u8> = if allow.len() == 1 { allow[0].clone() } else { [] }
+    if all.get_u64(1) is .Some(c) && c.get_text("id") is .Some(.Bytes(b)) { id = b.clone() }
+    if id.is_empty() { fail .Broken }
+    let user: Option<Vec<u8>> = .None
+    if all.get_u64(4) is .Some(u) && u.get_text("id") is .Some(.Bytes(b)) { user = .Some(b.clone()) }
+    Assertion { id, auth_data: auth_data.clone(), signature: signature.clone(), user }
+}
+
+/// What the page gets back.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Reply {
+    pub id: str
+    pub credential: str = ""
+    pub client_data: str = ""
+    pub auth_data: str = ""
+    pub signature: str = ""
+    @std.Json(omit_empty: true)
+    pub user: Option<str> = .None
+}
+
+pub fn Reply.of(id: str, client_data: str, a: Assertion) -> Reply {
+    let user: Option<str> = .None
+    if a.user is .Some(u) { user = .Some(url64(u)) }
+    Reply {
+        id: id.clone()
+        credential: url64(a.id)
+        client_data: url64(std.bytes.of_str(client_data))
+        auth_data: url64(a.auth_data)
+        signature: url64(a.signature)
+        user
+    }
+}

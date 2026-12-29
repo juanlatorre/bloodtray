@@ -41,7 +41,7 @@ pub fn info_plist() -> str {
         ("LSMinimumSystemVersion", "15.0")
         ("LSApplicationCategoryType", "public.app-category.productivity")
         ("NSPrincipalClass", "NSApplication")
-        ("NSBluetoothAlwaysUsageDescription", "BloodTray uses Bluetooth for security keys when signing in to Google.")
+        ("NSBluetoothAlwaysUsageDescription", "BloodTray uses Bluetooth to find your phone when you sign in with a passkey.")
         ("NSCameraUsageDescription", "BloodTray needs camera access for Google Meet video calls.")
         ("NSMicrophoneUsageDescription", "BloodTray needs microphone access for Google Meet calls.")
         ("NSDownloadsFolderUsageDescription", "BloodTray saves the attachments you download to your Downloads folder.")

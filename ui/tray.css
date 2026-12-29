@@ -1,7 +1,9 @@
 /* The main window's page. It fills the window; the mail views lie on top of it, on the area
-   that .sheet marks. --rail and --edge match RAIL, RAIL_COMPACT and EDGE in src/window.blood. */
+   that .sheet marks. The app sets --wide (`rail_width` in the config); --edge and the compact --rail
+   match EDGE and RAIL_COMPACT in src/window.blood. */
 :root {
-  --rail: 232px;
+  --wide: 232px;
+  --rail: var(--wide);
   --edge: 8px;
 }
 
@@ -45,6 +47,36 @@ svg {
 
 #rail button:active {
   background: var(--tray-press);
+}
+
+/* Its right edge drags. The strip stops where the mail starts: past it, clicks are the mail's */
+#grip {
+  position: fixed;
+  z-index: 1;
+  inset: 0 auto 0 calc(var(--rail) - var(--edge));
+  width: var(--edge);
+  cursor: col-resize;
+}
+
+#grip::after {
+  content: '';
+  position: absolute;
+  inset: 50% 2.5px auto;
+  height: 44px;
+  margin-top: -22px;
+  border-radius: 2px;
+  background: var(--tray-ink-soft);
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+
+#grip:hover::after,
+#grip.held::after {
+  opacity: 0.7;
+}
+
+#grip.held::after {
+  opacity: 1;
 }
 
 /* ---- accounts ---- */
@@ -411,7 +443,8 @@ svg {
   --rail: 8px;
 }
 
-.empty #rail {
+.empty #rail,
+.empty #grip {
   display: none;
 }
 

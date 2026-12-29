@@ -29,6 +29,13 @@ pub extern service Mac {
     fn add_protocol(cls: Obj, protocol: Obj) -> bool = "class_addProtocol"
     fn set_assoc(o: Obj, key: u64, v: u64, policy: u64) = "objc_setAssociatedObject"
     fn get_assoc(o: Obj, key: u64) -> u64 = "objc_getAssociatedObject"
+    fn random_fill(mut out: [u8], len: u64) = "arc4random_buf"
+    // Elliptic curves. Keys are owned objects like any other
+    fn sec_new_key(attributes: Obj, error: u64) -> Option<Obj> = "SecKeyCreateRandomKey"
+    fn sec_public(key: Obj) -> Option<Obj> = "SecKeyCopyPublicKey"
+    fn sec_export(key: Obj, error: u64) -> Option<Obj> = "SecKeyCopyExternalRepresentation"
+    fn sec_import(data: Obj, attributes: Obj, error: u64) -> Option<Obj> = "SecKeyCreateWithData"
+    fn sec_agree(key: Obj, algorithm: Obj, peer: Obj, parameters: Obj, error: u64) -> Option<Obj> = "SecKeyCopyKeyExchangeResult"
     fn kill(pid: i32, signal: i32) -> i32 = "kill"
     /// The word at `at`: how the code pointer of a block is read (`invoke`, 16 bytes in).
     @indirect fn call_void(fp: u64, block: Obj)
@@ -41,11 +48,13 @@ pub extern service Mac {
     @objc_class("NSObject") fn object_cls() -> Obj
     @objc_class("NSString") fn string_cls() -> Obj
     @objc_class("NSNumber") fn number_cls() -> Obj
+    @objc_class("NSData") fn data_cls() -> Obj
     @objc_class("NSURL") fn url_cls() -> Obj
     @objc_class("NSURLRequest") fn request_cls() -> Obj
     @objc_class("NSMutableURLRequest") fn mutable_request_cls() -> Obj
     @objc_class("NSURLSession") fn session_cls() -> Obj
     @objc_class("NSURLSessionConfiguration") fn session_conf_cls() -> Obj
+    @objc_class("NSURLSessionWebSocketMessage") fn message_cls() -> Obj
     @objc_class("NSOperationQueue") fn queue_cls() -> Obj
     @objc_class("NSHTTPCookie") fn cookie_cls() -> Obj
     @objc_class("NSDate") fn date_cls() -> Obj
@@ -67,6 +76,8 @@ pub extern service Mac {
     @objc_class("NSScreen") fn screen_cls() -> Obj
     @objc_class("NSColor") fn color_cls() -> Obj
     @objc_class("NSImage") fn image_cls() -> Obj
+    @objc_class("CIFilter") fn filter_cls() -> Obj
+    @objc_class("CIContext") fn image_context_cls() -> Obj
     @objc_class("NSMenu") fn menu_cls() -> Obj
     @objc_class("NSMenuItem") fn item_cls() -> Obj
     @objc_class("NSEvent") fn event_cls() -> Obj
@@ -81,6 +92,8 @@ pub extern service Mac {
     @objc_class("WKUserScript") fn user_script_cls() -> Obj
     @objc_class("WKWebsiteDataStore") fn store_cls() -> Obj
     @objc_class("WKContentWorld") fn world_cls() -> Obj
+    @objc_class("CBCentralManager") fn central_cls() -> Obj
+    @objc_class("CBUUID") fn cb_uuid_cls() -> Obj
     @objc_class("UNUserNotificationCenter") fn un_center_cls() -> Obj
     @objc_class("UNMutableNotificationContent") fn un_content_cls() -> Obj
     @objc_class("UNNotificationRequest") fn un_request_cls() -> Obj
@@ -103,6 +116,11 @@ pub extern service Mac {
     @objc("stringWithUTF8String:") fn nsstring(o: Obj, s: std.ffi.CStr) -> Option<Obj>
     @objc("UTF8String") fn utf8(o: Obj) -> Option<str>
     @objc("numberWithBool:") fn number_bool(o: Obj, v: bool) -> Obj
+    @objc("numberWithInteger:") fn number_int(o: Obj, v: i64) -> Obj
+    @objc("initWithBase64EncodedString:options:") fn init_base64(o: Obj, s: Obj, options: u64) -> Option<Obj>
+    @objc("base64EncodedStringWithOptions:") fn base64(o: Obj, options: u64) -> Obj
+    @objc("dataUsingEncoding:") fn encoded(o: Obj, encoding: u64) -> Option<Obj>
+    @objc("allValues") fn values(o: Obj) -> Obj
     @objc("array") fn array(o: Obj) -> Obj
     @objc("addObject:") fn push(o: Obj, v: Obj)
     @objc("count") fn count(o: Obj) -> u64
@@ -134,6 +152,12 @@ pub extern service Mac {
     @objc("dataTaskWithRequest:completionHandler:") fn data_task(o: Obj, r: Obj, b: objc.OnceBlock<fn(Option<Obj>, Option<Obj>, Option<Obj>) -> ()>) -> Obj
     @objc("resume") fn resume(o: Obj)
     @objc("finishTasksAndInvalidate") fn finish_tasks(o: Obj)
+    @objc("webSocketTaskWithURL:protocols:") fn web_socket(o: Obj, url: Obj, protocols: Obj) -> Obj
+    @objc("initWithData:") fn init_message(o: Obj, d: Obj) -> Obj
+    @objc("data") fn message_data(o: Obj) -> Option<Obj>
+    @objc("sendMessage:completionHandler:") fn send_message(o: Obj, m: Obj, b: objc.OnceBlock<fn(Option<Obj>) -> ()>)
+    @objc("receiveMessageWithCompletionHandler:") fn receive_message(o: Obj, b: objc.OnceBlock<fn(Option<Obj>, Option<Obj>) -> ()>)
+    @objc("cancel") fn cancel(o: Obj)
     @objc("statusCode") fn status_code(o: Obj) -> i64
     @objc("initWithData:encoding:") fn init_data(o: Obj, d: Obj, encoding: u64) -> Option<Obj>
     @objc("cookieWithProperties:") fn cookie(o: Obj, props: Obj) -> Option<Obj>
@@ -241,6 +265,16 @@ pub extern service Mac {
     @objc("sizeToFit") fn size_to_fit(o: Obj)
     @objc("effectiveAppearance") fn appearance(o: Obj) -> Obj
     @objc("setMasksToBounds:") fn set_clips(o: Obj, yes: bool)
+    @objc("setContents:") fn set_contents(o: Obj, c: Option<Obj>)
+    @objc("setMagnificationFilter:") fn set_magnification_filter(o: Obj, f: Obj)
+    @objc("setAlphaValue:") fn set_alpha(o: Obj, a: f64)
+    @objc("setAlignment:") fn set_alignment(o: Obj, a: i64)
+    @objc("wrappingLabelWithString:") fn wrapping_label(o: Obj, s: Obj) -> Obj
+    @objc("filterWithName:") fn filter(o: Obj, name: Obj) -> Option<Obj>
+    @objc("outputImage") fn output_image(o: Obj) -> Option<Obj>
+    @objc("extent") fn extent(o: Obj) -> objc.CgRect
+    @objc("context") fn image_context(o: Obj) -> Obj
+    @objc("createCGImage:fromRect:") fn cg_image(o: Obj, i: Obj, move r: objc.CgRect) -> Option<Obj>
     @objc("isHidden") fn is_hidden(o: Obj) -> bool
     @objc("makeFirstResponder:") fn focus(o: Obj, v: Option<Obj>) -> bool
     @objc("firstResponder") fn focused(o: Obj) -> Option<Obj>
@@ -282,6 +316,8 @@ pub extern service Mac {
     @objc("setStringValue:") fn set_text(o: Obj, s: Obj)
     @objc("stringValue") fn text(o: Obj) -> Obj
     @objc("beginSheetModalForWindow:completionHandler:") fn begin_sheet(o: Obj, w: Obj, b: objc.OnceBlock<fn(i64) -> ()>)
+    @objc("sheetParent") fn sheet_parent(o: Obj) -> Option<Obj>
+    @objc("endSheet:") fn end_sheet(o: Obj, s: Obj)
     @objc_block("once") fn answer_block(f: i64 -> ()) -> objc.OnceBlock<fn(i64) -> ()>
     @objc("openPanel") fn open_panel(o: Obj) -> Obj
     @objc("setAllowsMultipleSelection:") fn set_multiple(o: Obj, yes: bool)
@@ -342,6 +378,10 @@ pub extern service Mac {
     @objc("request") fn request_of(o: Obj) -> Obj
     @objc("targetFrame") fn target_frame(o: Obj) -> Option<Obj>
     @objc("isMainFrame") fn is_main_frame(o: Obj) -> bool
+    @objc("frameInfo") fn frame_info(o: Obj) -> Obj
+    @objc("securityOrigin") fn security_origin(o: Obj) -> Obj
+    @objc("protocol") fn protocol(o: Obj) -> Obj
+    @objc("port") fn port(o: Obj) -> i64
     @objc("isForMainFrame") fn is_for_main_frame(o: Obj) -> bool
     @objc("shouldPerformDownload") fn wants_download(o: Obj) -> bool
     @objc("canShowMIMEType") fn can_show(o: Obj) -> bool
@@ -350,6 +390,13 @@ pub extern service Mac {
     @objc("webView") fn web_of(o: Obj) -> Option<Obj>
     @objc("name") fn name(o: Obj) -> Obj
     @objc("body") fn body(o: Obj) -> Obj
+
+    // Bluetooth
+    @objc("initWithDelegate:queue:") fn init_central(o: Obj, d: Obj, queue: Option<Obj>) -> Obj
+    @objc("state") fn state(o: Obj) -> i64
+    @objc("UUIDWithString:") fn cb_uuid(o: Obj, s: Obj) -> Obj
+    @objc("scanForPeripheralsWithServices:options:") fn scan(o: Obj, services: Option<Obj>, options: Option<Obj>)
+    @objc("stopScan") fn stop_scan(o: Obj)
 
     // Notifications
     @objc("currentNotificationCenter") fn un_center(o: Obj) -> Obj
@@ -400,6 +447,60 @@ pub fn list(items: Vec<str>) -> Obj needs { Mac } {
     let a = Mac.array(Mac.array_cls())
     for s in items { Mac.push(a, ns(s)) }
     a
+}
+
+/// An autoreleased `NSData`.
+pub fn data(b: [u8]) -> Obj needs { Mac } {
+    let made = Mac.init_base64(Mac.alloc(Mac.data_cls()), ns(std.enc.base64_str(b, .Standard)), 0)
+    Mac.autorelease(made ?? Mac.new(Mac.data_cls()))
+}
+
+pub fn bytes_of(data: Obj) -> Vec<u8> needs { Mac } {
+    std.enc.base64_decode_vec(std.bytes.of_str(text(.Some(Mac.base64(data, 0)))), .Standard) catch { std.Malformed { .. } => [] }
+}
+
+pub fn random(len: u64) -> Vec<u8> needs { Mac } {
+    let out: Vec<u8> = Vec.filled(len, 0)
+    Mac.random_fill(mut out, len)
+    out
+}
+
+/// What Security calls a P-256 key: its type, size and, for a key that exists, which half it is.
+priv fn key_attributes(half: Option<str>) -> Obj needs { Mac } {
+    let d = Mac.dictionary(Mac.dict_cls())
+    Mac.put(d, ns("73"), ns("type")) // kSecAttrKeyTypeECSECPrimeRandom
+    Mac.put(d, Mac.number_int(Mac.number_cls(), 256), ns("bsiz"))
+    if half is .Some(h) { Mac.put(d, ns(h), ns("kcls")) }
+    d
+}
+
+/// A new private key, which only this process has. The caller owns it.
+pub fn new_key() -> Option<Obj> needs { Mac } { Mac.sec_new_key(key_attributes(.None), 0) }
+
+/// The public half of a private key, as an uncompressed point; empty if there is none.
+pub fn key_point(key: Obj) -> Vec<u8> needs { Mac } {
+    let .Some(public) = Mac.sec_public(key) else { return [] }
+    let _ = Mac.autorelease(public)
+    let .Some(d) = Mac.sec_export(public, 0) else { return [] }
+    bytes_of(Mac.autorelease(d))
+}
+
+/// What a private key and someone else's public one have in common (ECDH); `.None` if `peer` is not
+/// a point of the curve.
+pub fn shared_secret(key: Obj, peer: Vec<u8>) -> Option<Vec<u8>> needs { Mac } {
+    let .Some(public) = Mac.sec_import(data(peer), key_attributes(.Some("0")), 0) else { return .None }
+    let _ = Mac.autorelease(public)
+    let .Some(d) = Mac.sec_agree(key, ns("algid:keyexchange:ECDH"), public, Mac.dictionary(Mac.dict_cls()), 0) else { return .None }
+    .Some(bytes_of(Mac.autorelease(d)))
+}
+
+/// A QR code with one pixel per square, as a `CGImage` the caller owns.
+pub fn qr_image(text: str) -> Option<Obj> needs { Mac } {
+    let .Some(filter) = Mac.filter(Mac.filter_cls(), ns("CIQRCodeGenerator")) else { return .None }
+    Mac.set_value(filter, Mac.encoded(ns(text), 4), ns("inputMessage"))
+    Mac.set_value(filter, .Some(ns("L")), ns("inputCorrectionLevel"))
+    let .Some(image) = Mac.output_image(filter) else { return .None }
+    Mac.cg_image(Mac.image_context(Mac.image_context_cls()), image, Mac.extent(image))
 }
 
 pub fn app() -> Obj needs { Mac } { Mac.shared_app(Mac.app_cls()) }

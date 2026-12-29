@@ -3,11 +3,13 @@ namespace bloodtray.shell
 
 /// A message from ui/mail-watch.js, which runs beside every Google page.
 @derive(std.Json)
-pub struct Said { pub op: str, pub link: str = "", pub image: str = "" }
+pub struct Said { pub op: str, pub link: str = "", pub image: str = "", pub text: str = "" }
 
-pub fn on_said(web: bloodtray.mac.Obj, said: Said) needs { bloodtray.mac.Mac } {
+pub fn on_said(web: bloodtray.mac.Obj, frame: bloodtray.mac.Obj, said: Said) needs { bloodtray.mac.Live, std.Unsafe } {
     match said.op {
         "print" => print(web)
+        "passkey" => on_passkey(web, frame, said.text)
+        "passkey-cancel" => on_passkey_cancel(web, said.text)
         "context" => edit() { w => w.pointed = .Some(Pointed { web, link: said.link.clone(), image: said.image.clone() }) }
         _ => {}
     }
@@ -109,13 +111,12 @@ priv fn remember_frame() needs { bloodtray.mac.Mac } {
 }
 
 // The tray's measures, which ui/tray.css repeats.
-const RAIL: f64 = 232.0
 const RAIL_COMPACT: f64 = 84.0
 /// The strip of tray around the mail.
 pub const EDGE: f64 = 8.0
 
 pub fn rail_width() -> f64 needs { bloodtray.mac.Mac } {
-    if look({ w => w.app.config.compact }) { RAIL_COMPACT } else { RAIL }
+    look() { w => if w.app.config.compact { RAIL_COMPACT } else { w.app.config.rail().to_f64() } }
 }
 
 /// The three window buttons sit in the 52 points above the accounts. Their container takes that

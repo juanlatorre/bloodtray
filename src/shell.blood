@@ -5,7 +5,7 @@
 /// moment (`look`, `edit`) and never across a Cocoa call.
 namespace bloodtray.shell
 
-pub const VERSION: str = "0.7.0"
+pub const VERSION: str = "0.8.0"
 
 /// A window a page opened: compose, print, attachment, sign-in, Meet.
 @derive(Copy)
@@ -62,6 +62,9 @@ pub struct World {
     /// What the menu bar shows, to rebuild it only when that changes.
     pub menu_key: str = ""
     pub importing: Option<Import> = .None
+    /// The sign-in with a phone's passkey under way, and how many there have been.
+    pub passkey: Option<Passkey> = .None
+    pub passkeys: u64 = 0
     pub hide_after_fullscreen: bool = false
 }
 
@@ -215,6 +218,7 @@ pub struct Ask {
     pub op: str
     pub id: str = ""
     pub text: str = ""
+    pub x: f64 = 0.0
     pub y: f64 = 0.0
     pub on: bool = false
 }
@@ -248,6 +252,7 @@ pub fn on_ask(web: bloodtray.mac.Obj, ask: Ask) needs { bloodtray.mac.Live, std.
         "drag-window" => drag_window()
         "zoom-window" => title_bar_double_click()
         "toggle-compact" => toggle_compact()
+        "drag-rail" => drag_rail(ask.x, ask.on)
         "set-update-check" => {
             edit() { w => w.app.config.update_check = ask.on }
             save()
@@ -320,6 +325,7 @@ pub enum Later {
     CloseWindow { window: bloodtray.mac.Obj }
     AccountMenu { serial: u64 }
     ChromeQuit { tries: u64 }
+    PasskeyTimeout { turn: u64 }
     PlaceButtons
 }
 
@@ -344,6 +350,7 @@ priv fn on_later(what: Later) needs { bloodtray.mac.Live, std.Unsafe } {
         .CloseWindow(window) => { if look({ w => w.popups.any({ p => p.window == window }) }) { bloodtray.mac.Mac.close(window) } }
         .AccountMenu(serial) => show_account_menu(serial)
         .ChromeQuit(tries) => wait_for_chrome(tries)
+        .PasskeyTimeout(turn) => { if is_current(turn) { end_passkey(.None) } }
         .PlaceButtons => place_window_buttons()
     }
 }

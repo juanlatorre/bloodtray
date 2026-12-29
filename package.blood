@@ -1,11 +1,11 @@
 Package {
     name: "bloodtray"
-    version: "0.7.0"
+    version: "0.8.0"
     entry: "bloodtray.main"
     src: "src"
-    deps: [Dep { name: "objc", source: .Blood, allow_ffi: true }]
+    deps: [Dep { name: "objc", source: .Blood, allow_ffi: true }, Dep { name: "cbor", source: .Blood }]
     ffi: Ffi {
         symbols: ["*", "@indirect"]
-        macos: Link { frameworks: ["AppKit", "WebKit", "UserNotifications"] }
+        macos: Link { frameworks: ["AppKit", "WebKit", "UserNotifications", "CoreBluetooth", "CoreImage", "Security"] }
     }
 }

@@ -4,7 +4,7 @@
 
 # BloodTray
 
-**All your Gmail inboxes in one native Mac app. 1.3 MB.**
+**All your Gmail inboxes in one native Mac app. 1.6 MB.**
 
 [![Release](https://img.shields.io/github/v/release/juanlatorre/bloodtray?color=8f1226)](https://github.com/juanlatorre/bloodtray/releases/latest)
 [![macOS 15+](https://img.shields.io/badge/macOS-15%2B%20Apple%20Silicon-8f1226)](#install)
@@ -37,11 +37,14 @@ is based on [GTray](https://github.com/MatiasSanchezCabrera/gtray) by
 - **Unread count in the Dock.** It updates right after you read or archive.
 - **Google apps as tabs.** Calendar, Meet, Drive, Docs, Sheets and Slides open
   under the account they belong to.
+- **Passkeys.** Scan a code with your iPhone or Android phone and sign in with
+  the passkey you already have.
 - **New mail notifications**, on or off for each account.
 - **Links go where you expect.** External links open in your default browser,
   Compose gets its own window, downloads go to `~/Downloads`.
 
-Fold the sidebar with `⌃⌘S` to keep only the faces:
+Drag the edge of the sidebar to resize it, or fold it with `⌃⌘S` to keep only the
+faces:
 
 <img src="docs/folded.png" width="640" alt="BloodTray in dark mode with the sidebar folded to account initials">
 
@@ -68,21 +71,22 @@ If you would rather not run an unnotarized app, [build it yourself](#build-from-
 It needs macOS 15 or later on Apple Silicon. For Windows, use the original
 [GTray](https://gtray.app).
 
-This is the first release, so expect rough edges. Please
+This is a young project, so expect rough edges. Please
 [report what breaks](https://github.com/juanlatorre/bloodtray/issues).
 
 ## How it compares to GTray
 
-| | GTray 0.6.0 (Electron) | BloodTray 0.7.0 (Blood) |
+| | GTray 0.6.0 (Electron) | BloodTray (Blood) |
 |---|---:|---:|
-| App size | 283 MB | **1.3 MB** |
+| App size | 283 MB | **1.6 MB** |
 | Launch to inbox | 0.48 s | **0.39 s** |
 | Memory, 2 accounts | 178 MB | **112 MB** |
 | CPU time, first 3 s | 1.01 s | **0.69 s** |
 | Speedometer 3.1 (higher is better) | **50.8** | 43.5 |
 
-Medians on one Mac with a game running, using a local test inbox instead of
-Gmail. The real Gmail uses more memory in both apps.
+The size is that of 0.8.0; the rest was measured on 0.7.0. Medians on one Mac
+with a game running, using a local test inbox instead of Gmail. The real Gmail
+uses more memory in both apps.
 
 GTray wins on Speedometer because Chromium runs heavy web pages faster than the
 system's WebKit. BloodTray scores the same as an empty WebKit window, so that gap
@@ -101,7 +105,23 @@ An app that asks you to sign in to Gmail deserves suspicion.
   (`mail.google.com/mail/feed/atom`), read with your own session.
 - **One request goes somewhere other than Google:** a daily check of
   `version.json` in this repo's latest release, with no identifiers and no
-  cookies. Turn it off in **BloodTray → Check for Updates Automatically**.
+  cookies. Turn it off in **BloodTray → Check for Updates Automatically**. A
+  passkey on an iPhone also goes through Apple's relay, encrypted.
+
+### Signing in with a passkey
+
+When Google asks for your passkey, BloodTray shows a QR code. Scan it with the
+phone that has the passkey, confirm there, and you are in. The phone and the Mac
+need Bluetooth on, and macOS asks once if BloodTray may use it.
+
+Your passkey never leaves the phone. BloodTray speaks the same protocol as the
+browsers (FIDO's CTAP 2.2, hybrid transport), so what it gets is a signature that
+only works for that one sign-in. It travels encrypted end to end through Google's
+or Apple's relay, depending on your phone.
+
+This is new in 0.8.0. It passes against an independent implementation of the
+protocol, but phones vary: if yours does not work, please
+[open an issue](https://github.com/juanlatorre/bloodtray/issues). Creating passkeys and USB security keys are not supported.
 
 ### About signing in to Google
 

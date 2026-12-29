@@ -1,0 +1,389 @@
+/// Signing in with a passkey that lives on a phone. WebKit leaves passkeys to browsers with an
+/// entitlement from Apple, so the app does what they do: it shows a code, finds the phone that read
+/// it over Bluetooth, and asks it for the signature through the phone's tunnel server.
+/// hybrid.blood has the protocol.
+///
+/// The page's side is ui/mail-page.js. A page asks, and whatever happens it gets one answer.
+namespace bloodtray.shell
+
+/// A sign-in under way.
+pub struct Passkey {
+    pub turn: u64
+    pub web: bloodtray.mac.Obj
+    /// The page's name for its request.
+    pub id: str
+    pub rp: str
+    pub client_data: str
+    pub allow: Vec<Vec<u8>>
+    pub verify: bool
+    /// What the code tells the phone: a secret, and the public half of `identity`.
+    pub secret: Vec<u8>
+    pub identity: bloodtray.mac.Obj
+    pub alert: bloodtray.mac.Obj
+    pub code: bloodtray.mac.Obj
+    pub status: bloodtray.mac.Obj
+    pub radio: Option<bloodtray.mac.Obj> = .None
+    pub session: Option<bloodtray.mac.Obj> = .None
+    pub socket: Option<bloodtray.mac.Obj> = .None
+    pub ephemeral: Option<bloodtray.mac.Obj> = .None
+    pub noise: Option<bloodtray.hybrid.Noise> = .None
+    pub channel: Option<bloodtray.hybrid.Channel> = .None
+    /// The request is with the phone.
+    pub is_asked: bool = false
+}
+
+/// Seconds the code is good for.
+const PATIENCE: f64 = 300.0
+
+pub fn is_current(turn: u64) -> bool needs { bloodtray.mac.Mac } { look() { w => w.passkey is .Some(p) && p.turn == turn } }
+
+/// Changes the sign-in number `turn`, if it is still under way, and answers what `f` does.
+priv fn edit_passkey<R>(turn: u64, f: (mut Passkey) -> R from { f }) -> Option<R> needs { bloodtray.mac.Mac } {
+    if !is_current(turn) { return .None }
+    edit() { w =>
+        match std.mem.replace(mut w.passkey, .None) {
+            .Some(p) => {
+                let passkey = p
+                let out = f(mut passkey)
+                w.passkey = .Some(passkey)
+                Option.Some(out)
+            }
+            .None => Option<R>.None
+        }
+    }
+}
+
+// ---- the request ----
+
+/// A page called `navigator.credentials.get`. Who it is comes from WebKit, not from the page.
+pub fn on_passkey(web: bloodtray.mac.Obj, frame: bloodtray.mac.Obj, text: str) needs { bloodtray.mac.Live, std.Unsafe } {
+    let request = std.json.decode<bloodtray.hybrid.Request>(text) catch { std.json.Bad { .. } => return }
+    if !bloodtray.mac.Mac.is_main_frame(frame) { return }
+    end_passkey(.None)
+    if !start_passkey(web, frame, request) { answer_page(web, bloodtray.hybrid.Reply { id: request.id.clone() }) }
+}
+
+/// The page gave up on its request.
+pub fn on_passkey_cancel(web: bloodtray.mac.Obj, id: str) needs { bloodtray.mac.Live, std.Unsafe } {
+    if look({ w => w.passkey is .Some(p) && p.web == web && p.id == id }) { end_passkey(.None) }
+}
+
+/// The page of `web` is gone, and its request with it.
+pub fn drop_passkey(web: bloodtray.mac.Obj) needs { bloodtray.mac.Live, std.Unsafe } {
+    if look({ w => w.passkey is .Some(p) && p.web == web }) { end_passkey(.None) }
+}
+
+priv fn start_passkey(web: bloodtray.mac.Obj, frame: bloodtray.mac.Obj, request: bloodtray.hybrid.Request) -> bool needs { bloodtray.mac.Live, std.Unsafe } {
+    let from = bloodtray.mac.Mac.security_origin(frame)
+    let host = bloodtray.mac.text(bloodtray.mac.Mac.host(from))
+    let rp = if request.rp.is_empty() { host.clone() } else { request.rp.clone() }
+    let .Some(origin) = bloodtray.hybrid.origin(bloodtray.mac.text(.Some(bloodtray.mac.Mac.protocol(from))), host, bloodtray.mac.Mac.port(from)) else { return false }
+    let .Some(challenge) = bloodtray.hybrid.from_url64(request.challenge) else { return false }
+    let .Some(window) = bloodtray.mac.Mac.window(web) else { return false }
+    // An inbox in the background can't ask for anything
+    if !bloodtray.hybrid.may_claim(host, rp) || bloodtray.mac.Mac.is_hidden(web) { return false }
+    let allow: Vec<Vec<u8>> = []
+    for text in request.allow {
+        if bloodtray.hybrid.from_url64(text) is .Some(id) { allow.push(id) }
+    }
+    let .Some(identity) = bloodtray.mac.new_key() else { return false }
+    let secret = bloodtray.mac.random(16)
+    let seconds = std.sys.Clock.wall().ns / 1_000_000_000
+    let text = bloodtray.hybrid.qr_text(secret, bloodtray.mac.key_point(identity), seconds.to_u64())
+    let turn = edit() { w =>
+        w.passkeys += 1
+        w.passkeys
+    }
+    let (panel, code, status) = code_panel(text)
+    let alert = sheet(window, .Info, "Sign in with your phone", "Scan this code with the phone that has your passkey for $rp. Keep it near this Mac, with Bluetooth on.", ["Cancel"], .Some(panel), .Passkey(turn))
+    bloodtray.mac.Mac.release(panel)
+    let passkey = Passkey {
+        turn
+        web
+        id: request.id.clone()
+        rp
+        client_data: bloodtray.hybrid.client_data(challenge, origin)
+        allow
+        verify: request.verify
+        secret
+        identity
+        alert: bloodtray.mac.Mac.retain(alert)
+        code
+        status
+    }
+    edit() { w => w.passkey = .Some(passkey.clone()) }
+    after(PATIENCE, .PasskeyTimeout(turn))
+    // macOS ends an app that turns to Bluetooth without saying what for, which only the bundle does
+    let bundle = bloodtray.mac.Mac.main_bundle(bloodtray.mac.Mac.bundle_cls())
+    if bloodtray.mac.Mac.info(bundle, bloodtray.mac.ns("NSBluetoothAlwaysUsageDescription")) is .None {
+        tell_passkey(turn, "Bluetooth needs the packaged app.")
+        return true
+    }
+    let radio = bloodtray.mac.Mac.init_central(bloodtray.mac.Mac.alloc(bloodtray.mac.Mac.central_cls()), look() { w => w.hub }, .None)
+    let _ = edit_passkey(turn) { p => p.radio = .Some(radio) }
+    true
+}
+
+/// Closes the sheet, lets go of everything and answers the page: with a signature, or without one
+/// that nobody signed.
+pub fn end_passkey(answer: Option<bloodtray.hybrid.Reply>) needs { bloodtray.mac.Live, std.Unsafe } {
+    let .Some(p) = edit() { w => std.mem.replace(mut w.passkey, .None) } else { return }
+    quiet(p.radio)
+    if p.radio is .Some(r) { bloodtray.mac.Mac.release(r) }
+    if p.socket is .Some(socket) {
+        let goodbye: Option<Vec<u8>> = .None
+        if p.channel is .Some(c) {
+            let channel = c.clone()
+            goodbye = channel.bye()
+        }
+        if goodbye is .Some(bytes) { send(socket, bytes, true) } else { bloodtray.mac.Mac.cancel(socket) }
+    }
+    if p.session is .Some(s) { bloodtray.mac.Mac.finish_tasks(s) }
+    if p.ephemeral is .Some(k) { bloodtray.mac.Mac.release(k) }
+    bloodtray.mac.Mac.release(p.identity)
+    let panel = bloodtray.mac.Mac.window(p.alert)
+    if panel is .Some(s) && bloodtray.mac.Mac.sheet_parent(s) is .Some(parent) { bloodtray.mac.Mac.end_sheet(parent, s) }
+    let _ = bloodtray.mac.Mac.autorelease(p.alert)
+    answer_page(p.web, answer ?? bloodtray.hybrid.Reply { id: p.id.clone() })
+}
+
+/// Hands an answer to the page (ui/mail-page.js waits for the event).
+priv fn answer_page(web: bloodtray.mac.Obj, reply: bloodtray.hybrid.Reply) needs { bloodtray.mac.Live, std.Unsafe } {
+    let detail = std.json.encode(std.json.encode(reply)) // text, as a JavaScript literal
+    let block = bloodtray.mac.Mac.result_block() { _, _ => }
+    defer objc.once_block_release(move block)
+    eval(web, "document.dispatchEvent(new CustomEvent('bloodtray-passkey-answer', { detail: $detail })); ''", block)
+}
+
+// ---- the sheet ----
+
+const CODE: f64 = 220.0
+/// As wide as the text of the sheet, with the code in the middle.
+const PANEL: f64 = 400.0
+
+/// The code on a white plate, with a line below that says how it goes. The caller owns the panel.
+priv fn code_panel(text: str) -> (bloodtray.mac.Obj, bloodtray.mac.Obj, bloodtray.mac.Obj) needs { bloodtray.mac.Mac } {
+    let cls = bloodtray.mac.Mac.view_cls()
+    let panel = bloodtray.mac.Mac.init_frame(bloodtray.mac.Mac.alloc(cls), objc.CgRect.new(0.0, 0.0, PANEL, CODE + 28.0))
+    let plate = bloodtray.mac.Mac.autorelease(bloodtray.mac.Mac.init_frame(bloodtray.mac.Mac.alloc(cls), objc.CgRect.new((PANEL - CODE) / 2.0, 28.0, CODE, CODE)))
+    let code = bloodtray.mac.Mac.autorelease(bloodtray.mac.Mac.init_frame(bloodtray.mac.Mac.alloc(cls), objc.CgRect.new(10.0, 10.0, CODE - 20.0, CODE - 20.0)))
+    for v in [plate, code] { bloodtray.mac.Mac.set_wants_layer(v, true) }
+    if bloodtray.mac.Mac.layer(plate) is .Some(l) {
+        bloodtray.mac.Mac.set_corner_radius(l, 10.0)
+        bloodtray.mac.Mac.set_layer_color(l, bloodtray.mac.Mac.cg_color(bloodtray.mac.Mac.rgb(bloodtray.mac.Mac.color_cls(), 1.0, 1.0, 1.0, 1.0)))
+    }
+    if bloodtray.mac.Mac.layer(code) is .Some(l) && bloodtray.mac.qr_image(text) is .Some(picture) {
+        bloodtray.mac.Mac.set_magnification_filter(l, bloodtray.mac.ns("nearest")) // one pixel per square
+        bloodtray.mac.Mac.set_contents(l, .Some(picture))
+        bloodtray.mac.Mac.release(picture)
+    }
+    let status = bloodtray.mac.Mac.wrapping_label(bloodtray.mac.Mac.text_field_cls(), bloodtray.mac.ns(""))
+    bloodtray.mac.Mac.set_frame(status, objc.CgRect.new(0.0, 0.0, PANEL, 18.0))
+    bloodtray.mac.Mac.set_font(status, bloodtray.mac.Mac.font(bloodtray.mac.Mac.font_cls(), 12.0, 0.0))
+    bloodtray.mac.Mac.set_alignment(status, 1) // center
+    bloodtray.mac.Mac.add_subview(plate, code)
+    bloodtray.mac.Mac.add_subview(panel, plate)
+    bloodtray.mac.Mac.add_subview(panel, status)
+    (panel, code, status)
+}
+
+priv fn tell_passkey(turn: u64, text: str) needs { bloodtray.mac.Mac } {
+    if edit_passkey(turn, { p => p.status }) is .Some(status) { bloodtray.mac.Mac.set_text(status, bloodtray.mac.ns(text)) }
+}
+
+/// Fades the code, which has done its work.
+priv fn retire_code(turn: u64) needs { bloodtray.mac.Mac } {
+    if edit_passkey(turn, { p => p.code }) is .Some(code) { bloodtray.mac.Mac.set_alpha(code, 0.12) }
+}
+
+/// It won't work out. The sheet stays to say why, until it is closed.
+priv fn fail_passkey(turn: u64, text: str) needs { bloodtray.mac.Mac } {
+    let hold = edit_passkey(turn) { p => (p.radio, std.mem.replace(mut p.socket, .None)) }
+    let .Some((radio, socket)) = hold else { return }
+    quiet(radio)
+    if socket is .Some(s) { bloodtray.mac.Mac.cancel(s) }
+    retire_code(turn)
+    tell_passkey(turn, text)
+}
+
+// ---- Bluetooth ----
+
+/// The services phones advertise under: FIDO's, and Google's older one.
+const SERVICES: [str; 2] = ["FFF9", "FDE2"]
+
+/// The state of the Mac's Bluetooth, which comes once at the start and then whenever it changes.
+pub fn on_radio(radio: bloodtray.mac.Obj) needs { bloodtray.mac.Mac } {
+    let .Some(turn) = scanning() else { return }
+    let text = match bloodtray.mac.Mac.state(radio) {
+        5 => {
+            let services = bloodtray.mac.Mac.array(bloodtray.mac.Mac.array_cls())
+            for s in SERVICES { bloodtray.mac.Mac.push(services, bloodtray.mac.Mac.cb_uuid(bloodtray.mac.Mac.cb_uuid_cls(), bloodtray.mac.ns(s))) }
+            let options = bloodtray.mac.Mac.dictionary(bloodtray.mac.Mac.dict_cls())
+            bloodtray.mac.Mac.put(options, bloodtray.mac.Mac.number_bool(bloodtray.mac.Mac.number_cls(), true), bloodtray.mac.ns("kCBScanOptionAllowDuplicates"))
+            bloodtray.mac.Mac.scan(radio, .Some(services), .Some(options))
+            "Waiting for your phone…"
+        }
+        4 => "Turn on Bluetooth to find your phone."
+        3 => "Let BloodTray use Bluetooth in System Settings, under Privacy & Security."
+        2 => "This Mac has no Bluetooth to find your phone with."
+        _ => return
+    }
+    tell_passkey(turn, text)
+}
+
+/// The sign-in that is waiting for its phone, if any.
+priv fn scanning() -> Option<u64> needs { bloodtray.mac.Mac } {
+    look() { w =>
+        match w.passkey {
+            .Some(p) => if p.session is .None { Option.Some(p.turn) } else { Option<u64>.None }
+            .None => Option<u64>.None
+        }
+    }
+}
+
+priv fn quiet(radio: Option<bloodtray.mac.Obj>) needs { bloodtray.mac.Mac } {
+    if radio is .Some(r) && bloodtray.mac.Mac.state(r) == 5 { bloodtray.mac.Mac.stop_scan(r) }
+}
+
+/// Something nearby advertised itself. Only the phone that read the code can say the right thing.
+pub fn on_advert(data: Vec<u8>) needs { bloodtray.mac.Live, std.Unsafe } {
+    let .Some(turn) = scanning() else { return }
+    let .Some(secret) = edit_passkey(turn, { p => p.secret.clone() }) else { return }
+    let .Some(advert) = bloodtray.hybrid.read_advert(data, secret) else { return }
+    if !connect(turn, advert) { fail_passkey(turn, "The phone could not be reached. Try again.") }
+}
+
+// ---- the tunnel ----
+
+priv fn connect(turn: u64, advert: bloodtray.hybrid.Advert) -> bool needs { bloodtray.mac.Live, std.Unsafe } {
+    let .Some((radio, identity)) = edit_passkey(turn, { p => (p.radio, p.identity) }) else { return false }
+    quiet(radio)
+    let .Some(url) = bloodtray.mac.url(advert.url) else { return false }
+    let .Some(ephemeral) = bloodtray.mac.new_key() else { return false }
+    let hello = bloodtray.hybrid.start(advert.psk, bloodtray.mac.key_point(identity), bloodtray.mac.key_point(ephemeral))
+    let .Some((noise, message)) = hello else {
+        bloodtray.mac.Mac.release(ephemeral)
+        return false
+    }
+    let conf = bloodtray.mac.Mac.ephemeral(bloodtray.mac.Mac.session_conf_cls())
+    let queue = bloodtray.mac.Mac.main_queue(bloodtray.mac.Mac.queue_cls())
+    let session = bloodtray.mac.Mac.session(bloodtray.mac.Mac.session_cls(), conf, .None, .Some(queue))
+    let socket = bloodtray.mac.Mac.web_socket(session, url, bloodtray.mac.list(["fido.cable"]))
+    let _ = edit_passkey(turn) { p =>
+        p.session = .Some(session)
+        p.socket = .Some(socket)
+        p.ephemeral = .Some(ephemeral)
+        p.noise = .Some(noise.clone())
+    }
+    retire_code(turn)
+    tell_passkey(turn, "Phone found. Connecting…")
+    bloodtray.mac.Mac.resume(socket)
+    send(socket, message, false)
+    listen(turn, socket)
+    true
+}
+
+/// Sends a message, and with `is_last` hangs up after it. A failure shows in what `listen` hears.
+priv fn send(socket: bloodtray.mac.Obj, bytes: Vec<u8>, is_last: bool) needs { bloodtray.mac.Live, std.Unsafe } {
+    let message = bloodtray.mac.Mac.autorelease(bloodtray.mac.Mac.init_message(bloodtray.mac.Mac.alloc(bloodtray.mac.Mac.message_cls()), bloodtray.mac.data(bytes)))
+    let block = bloodtray.mac.Mac.maybe_block() { _ => if is_last { bloodtray.mac.Mac.cancel(socket) } }
+    defer objc.once_block_release(move block)
+    bloodtray.mac.Mac.send_message(socket, message, block)
+}
+
+priv fn listen(turn: u64, socket: bloodtray.mac.Obj) needs { bloodtray.mac.Live, std.Unsafe } {
+    let block = bloodtray.mac.Mac.result_block() { message, error =>
+        let bytes: Vec<u8> = []
+        if error is .None && message is .Some(m) && bloodtray.mac.Mac.message_data(m) is .Some(d) { bytes = bloodtray.mac.bytes_of(d) }
+        on_tunnel(turn, bytes)
+    }
+    defer objc.once_block_release(move block)
+    bloodtray.mac.Mac.receive_message(socket, block)
+}
+
+/// What came through the tunnel; nothing means that it closed.
+priv fn on_tunnel(turn: u64, bytes: Vec<u8>) needs { bloodtray.mac.Live, std.Unsafe } {
+    let now = edit_passkey(turn) { p => (p.socket, p.channel is .Some(_), p.is_asked) }
+    let .Some((.Some(socket), is_open, is_asked)) = now else { return } // over, or already failed
+    if bytes.is_empty() {
+        fail_passkey(turn, "The connection to your phone was lost. Try again.")
+        return
+    }
+    if !is_open {
+        if !shake(turn, bytes) {
+            fail_passkey(turn, "The phone could not be reached. Try again.")
+            return
+        }
+    } else if !is_asked {
+        let request = edit_passkey(turn) { p =>
+            p.is_asked = true
+            let ctap = bloodtray.hybrid.get_assertion(p.rp, p.client_data, p.allow, p.verify)
+            let sealed: Option<Vec<u8>> = .None
+            if p.channel is .Some(c) {
+                let channel = c.clone()
+                if channel.open(bytes) is .Some(hello) && channel.greet(hello) { sealed = channel.ask(ctap) }
+                p.channel = .Some(channel)
+            }
+            sealed
+        }
+        let .Some(.Some(sealed)) = request else {
+            fail_passkey(turn, "This phone can't sign in this way.")
+            return
+        }
+        send(socket, sealed, false)
+        tell_passkey(turn, "Continue on your phone.")
+    } else if hear(turn, bytes) { return }
+    listen(turn, socket)
+}
+
+/// Ends the handshake with the phone's answer.
+priv fn shake(turn: u64, answer: Vec<u8>) -> bool needs { bloodtray.mac.Mac } {
+    let .Some((ephemeral, identity)) = edit_passkey(turn, { p => (p.ephemeral, p.identity) }) else { return false }
+    let .Some(own) = ephemeral else { return false }
+    let .Some(peer) = bloodtray.hybrid.peer_point(answer) else { return false }
+    let .Some(first) = bloodtray.mac.shared_secret(own, peer) else { return false }
+    let .Some(second) = bloodtray.mac.shared_secret(identity, peer) else { return false }
+    let done = edit_passkey(turn) { p =>
+        if p.noise is .Some(n) { p.channel = bloodtray.hybrid.finish(n, answer, first, second) }
+        p.channel is .Some(_)
+    }
+    done ?? false
+}
+
+priv fn Passkey.open(mut p: Passkey, bytes: Vec<u8>) -> bloodtray.hybrid.Message {
+    let .Some(c) = p.channel.clone() else { return .Bad }
+    let channel = c
+    let message = channel.hear(bytes)
+    p.channel = .Some(channel)
+    message
+}
+
+/// Reads a message of the phone after the request. Answers whether it settles the sign-in.
+priv fn hear(turn: u64, bytes: Vec<u8>) -> bool needs { bloodtray.mac.Live, std.Unsafe } {
+    let heard = edit_passkey(turn) { p =>
+        (p.open(bytes), p.allow.clone(), p.id.clone(), p.client_data.clone(), p.rp.clone())
+    }
+    let .Some((message, allow, id, client_data, rp)) = heard else { return true }
+    let answer: Vec<u8> = match message {
+        .Aside => return false
+        .Bad => []
+        .Answer(v) => v
+    }
+    let refusal: Option<bloodtray.hybrid.Refusal> = .None
+    let signed = try { Option.Some(bloodtray.hybrid.read_assertion(answer, allow)?) } catch {
+        r => {
+            refusal = .Some(r)
+            Option<bloodtray.hybrid.Assertion>.None
+        }
+    }
+    if signed is .Some(a) {
+        end_passkey(.Some(bloodtray.hybrid.Reply.of(id, client_data, a)))
+        return true
+    }
+    match refusal {
+        .Some(.NoPasskey) => fail_passkey(turn, "This phone has no passkey for $rp.")
+        .Some(.Broken) => fail_passkey(turn, "The phone's answer could not be read. Try again.")
+        _ => end_passkey(.None) // declined there: nothing to add here
+    }
+    true
+}

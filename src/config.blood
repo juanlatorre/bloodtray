@@ -51,7 +51,16 @@ pub struct Data {
     pub notifications: bool = false
     /// The sidebar shows faces only.
     pub compact: bool = false
+    /// Its width while it shows names, as it was dragged.
+    pub rail_width: i64 = RAIL
 }
+
+/// The sidebar's width in points, and how far it can be dragged.
+pub const RAIL: i64 = 232
+const RAIL_MIN: i64 = 180
+const RAIL_MAX: i64 = 380
+/// Dragged narrower than this, it shows faces only.
+const RAIL_FOLD: f64 = 132.0
 
 pub const COLORS: [str; 6] = ["#2f6fde", "#1c8a5a", "#b26a00", "#7d55c7", "#0b7f8a", "#5b6472"]
 pub const ZOOM_MIN: i64 = -5
@@ -95,6 +104,14 @@ pub fn zoom_factor(level: i64) -> f64 {
     let steps = if level < 0 { -level } else { level }
     for _ in 0..steps { factor *= 1.2 }
     if level < 0 { 1.0 / factor } else { factor }
+}
+
+pub fn Data.rail(d: Data) -> i64 { std.num.clamp(d.rail_width, RAIL_MIN, RAIL_MAX) }
+
+/// The sidebar's edge was dragged to `x`: sets its width, or folds it to faces only.
+pub fn Data.drag_rail(mut d: Data, x: f64) {
+    d.compact = x < RAIL_FOLD
+    if !d.compact { d.rail_width = std.num.clamp(std.num.min(x, 10_000.0).round().to_i64(), RAIL_MIN, RAIL_MAX) }
 }
 
 pub fn Data.find(d: Data, id: str) -> Option<u64> {

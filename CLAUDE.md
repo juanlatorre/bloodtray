@@ -12,8 +12,8 @@ account sidebar. Each inbox keeps its session isolated.
 ## Stack
 
 - **[Blood](https://github.com/anomalyco/blood) 0.0.26**, one native binary that
-  drives AppKit and WebKit through Blood's `objc` package. No other
-  dependencies. macOS 15+ on Apple Silicon only.
+  drives AppKit and WebKit through Blood's `objc` package, plus its `cbor`
+  package. No other dependencies. macOS 15+ on Apple Silicon only.
 - The app's own pages (sidebar, find bar, settings) are hand-written
   HTML/CSS/JS in `ui/`, with no build step.
 - Needs the Command Line Tools for linking and signing; no Xcode.
@@ -59,6 +59,7 @@ src/
   menu.blood      menu bar, account menu, right-click menu, print
   overlays.blood  rail page, tooltip, find bar, settings
   dialogs.blood   sheets, JavaScript alerts, file picker
+  passkey.blood   signing in with a phone's passkey: QR sheet, Bluetooth, tunnel
   chrome.blood    Chrome sign-in fallback (the process and the steps)
   hub.blood       every callback Cocoa makes, on one delegate class
   mac.blood       bindings to AppKit, WebKit, Foundation, UserNotifications
@@ -70,6 +71,7 @@ src/
   route.blood     where a link goes
   tabs.blood      the tab strip of an account
   updates.blood   version.json comparison
+  hybrid.blood    the bytes of that passkey protocol (CTAP 2.2 hybrid)
   imports.blood   reading and decrypting Chrome's cookies
   journal.blood   log of imported sessions
 ui/               the app's pages, plus the scripts injected into web pages
@@ -112,6 +114,18 @@ assets/           icon.svg and the icon.icns made from it
   (`import-experiment.json`, no cookie values; File → Show Import Experiment
   Log).
 
+- **Passkeys:** WKWebView only offers them to apps with an entitlement Apple gives
+  to browsers, so the app is its own client. `ui/mail-page.js` replaces
+  `navigator.credentials.get` in the page; the request reaches
+  `passkey.blood` through DOM events and `ui/mail-watch.js`, because the page
+  must not see the app's message handler. The app shows a QR code, finds the
+  phone that read it by its Bluetooth advert, opens a WebSocket to the phone's
+  tunnel server and asks for the signature over Noise. The origin comes from
+  WebKit (`WKFrameInfo`), never from the page. Main frame only; autofill
+  (`conditional`) is left to WebKit; no creation, no USB keys. macOS kills a
+  process that uses Bluetooth without `NSBluetoothAlwaysUsageDescription`, so it
+  only scans from the `.app`.
+
 - **Memory across the Cocoa boundary:** what `alloc`, `new` or `copy` answers is
   released by hand; completion handlers that outlive their callback are kept
   with `keep_block`. Every handler must be answered exactly once, also on the
@@ -133,9 +147,10 @@ assets/           icon.svg and the icon.icns made from it
 - **Window layout:** the window is a dark red tray and the mail is a white sheet
   resting in it, 8px from the edges with rounded corners. One rail on the left
   holds the traffic lights, the accounts, the tabs of the active account and the
-  Google apps. It is 232px wide, or 84px with faces only (`compact` in
-  `config.json`, ⌃⌘S). `RAIL`, `RAIL_COMPACT` and `EDGE` in `window.blood` must
-  match `ui/tray.css`.
+  Google apps. Its edge drags (`railWidth` in
+  `config.json`, 232px at first), and it folds to 84px with faces only
+  (`compact`, ⌃⌘S or dragging it narrow). The limits are in `config.blood`.
+  `RAIL_COMPACT` and `EDGE` in `window.blood` must match `ui/tray.css`.
 
 - **Overlays:** the rail page fills the window and the mail views sit above it,
   so what floats over the mail needs a view of its own. Each web view costs a

@@ -71,7 +71,7 @@ pub fn start_import(serial: u64) needs { bloodtray.mac.Live, std.Unsafe } {
     }
     edit() { w => w.importing = .Some(Import { serial, task, dir: dir.clone() }) }
     // The sheet waits in BloodTray; Chrome stays in front for the login
-    sheet(look() { w => w.window }, .Info, "Sign in to Google in the Chrome window", "A fresh Chrome window just opened. Sign in to the ONE account you want to add (password, 2FA or security key as usual).\n\nWhen you reach your inbox, come back here and click Import. Chrome will close, then macOS will ask once (via Keychain) to read the session. Nothing leaves your Mac.", ["Import", "Cancel"], .None, .ImportGo)
+    let _ = sheet(look() { w => w.window }, .Info, "Sign in to Google in the Chrome window", "A fresh Chrome window just opened. Sign in to the ONE account you want to add (password, 2FA or security key as usual).\n\nWhen you reach your inbox, come back here and click Import. Chrome will close, then macOS will ask once (via Keychain) to read the session. Nothing leaves your Mac.", ["Import", "Cancel"], .None, .ImportGo)
 }
 
 /// Chrome has to exit before its cookies are read: that is when it writes them all.

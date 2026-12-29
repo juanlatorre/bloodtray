@@ -4,6 +4,9 @@
   const post = (message) =>
     window.webkit.messageHandlers.bloodtrayPage.postMessage(JSON.stringify(message))
   document.addEventListener('bloodtray-print', () => post({ op: 'print' }))
+  // Requests for a passkey, from mail-page.js
+  document.addEventListener('bloodtray-passkey', (event) => post({ op: 'passkey', text: event.detail }))
+  document.addEventListener('bloodtray-passkey-cancel', (event) => post({ op: 'passkey-cancel', text: event.detail }))
   // What the pointer is on, for the app's additions to WebKit's right-click menu
   window.addEventListener(
     'contextmenu',

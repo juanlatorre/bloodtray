@@ -83,6 +83,10 @@ function tabRow(tab, activeId) {
   return row
 }
 
+function setWidth(width) {
+  document.documentElement.style.setProperty('--wide', `${width}px`)
+}
+
 let drawn = ''
 
 tray.onState((state) => {
@@ -94,6 +98,7 @@ tray.onState((state) => {
   isCompact = state.compact
   tray.hideName()
   document.documentElement.classList.toggle('compact', isCompact)
+  setWidth(state.rail)
   $('fold').title = isCompact ? 'Show names (⌃⌘S)' : 'Show faces only (⌃⌘S)'
 
   const list = $('accounts')
@@ -122,9 +127,40 @@ press($('fold'), tray.toggleCompact)
 press($('update').querySelector('.go'), tray.openUpdate)
 press($('update').querySelector('.close'), tray.dismissUpdate).append(icon('close'))
 
+// The rail's edge: drag it to size the rail, past the names to keep only the faces; a double click
+// goes back to the usual width
+const USUAL = 232
+const grip = $('grip')
+tray.onRail(setWidth)
+grip.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0) return
+  // Held by where it was grabbed, so that the edge does not jump under the pointer
+  const offset = grip.getBoundingClientRect().right - event.clientX
+  let x = null
+  let frame = 0
+  const move = (moved) => {
+    x = moved.clientX + offset
+    frame ||= requestAnimationFrame(() => {
+      frame = 0
+      tray.dragRail(x, false)
+    })
+  }
+  const drop = () => {
+    cancelAnimationFrame(frame)
+    grip.classList.remove('held')
+    grip.removeEventListener('pointermove', move)
+    if (x !== null) tray.dragRail(x, true)
+  }
+  grip.setPointerCapture(event.pointerId)
+  grip.classList.add('held')
+  grip.addEventListener('pointermove', move)
+  grip.addEventListener('lostpointercapture', drop, { once: true })
+})
+grip.addEventListener('dblclick', () => tray.dragRail(USUAL, true))
+
 // The tray moves the window wherever there is no button; a double click zooms it
 document.addEventListener('mousedown', (event) => {
-  if (event.button !== 0 || event.target.closest('button')) return
+  if (event.button !== 0 || event.target.closest('button, #grip')) return
   event.preventDefault()
   if (event.detail === 1) tray.dragWindow()
   else if (event.detail === 2) tray.zoomWindow()

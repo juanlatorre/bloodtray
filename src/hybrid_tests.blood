@@ -1,0 +1,77 @@
+namespace bloodtray.hybrid_tests
+
+priv fn hex(s: str) -> Vec<u8> { std.enc.hex_decode_vec(s) catch { _ => [] } }
+
+priv fn filled(n: u64, b: u8) -> Vec<u8> { Vec.filled(n, b) }
+
+test "bytes pack into digits seven at a time" {
+    assert bloodtray.hybrid.digits(hex("")) == ""
+    assert bloodtray.hybrid.digits(hex("ff")) == "255"
+    assert bloodtray.hybrid.digits(hex("0100")) == "00001"
+    assert bloodtray.hybrid.digits(hex("ffffffffffffff")) == "72057594037927935"
+    assert bloodtray.hybrid.digits(hex("ffffffffffffff01")) == "72057594037927935001"
+}
+
+test "tunnel servers have the names every implementation gives them" {
+    assert bloodtray.hybrid.tunnel_domain(0) == .Some("cable.ua5v.com")
+    assert bloodtray.hybrid.tunnel_domain(1) == .Some("cable.auth.com")
+    assert bloodtray.hybrid.tunnel_domain(2) is .None
+    // From Chromium's tests
+    assert bloodtray.hybrid.tunnel_domain(266) == .Some("cable.wufkweyy3uaxb.com")
+}
+
+test "an advert only reads with the secret of its code" {
+    provide { bloodtray.imports.CommonCrypto } {
+        // A phone's, from the tests of webauthn-rs
+        let secret = hex("01fea6f7c4807493dc256f9eacf756c9")
+        let advert = hex("027d84ed6076b55e247c830f82955e4d126e7f43")
+        let .Some(a) = bloodtray.hybrid.read_advert(hex("027d84ed6076b55e247c830f82955e4d126e7f43"), secret) else { assert false; return }
+        assert a.url == "wss://cable.ua5v.com/cable/connect/026555/367CBBF5F5085DF4098476AFE4B9B1D2" && a.psk.len() == 32
+        advert[0] = 3
+        assert bloodtray.hybrid.read_advert(advert, secret) is .None
+        assert bloodtray.hybrid.read_advert(filled(20, 7), filled(16, 1)) is .None
+        assert bloodtray.hybrid.read_advert(filled(4, 7), filled(16, 1)) is .None
+    }
+}
+
+test "a site may only claim itself or a parent domain" {
+    assert bloodtray.hybrid.may_claim("accounts.google.com", "google.com")
+    assert bloodtray.hybrid.may_claim("google.com", "google.com")
+    assert bloodtray.hybrid.may_claim("localhost", "localhost")
+    assert !bloodtray.hybrid.may_claim("evilgoogle.com", "google.com")
+    assert !bloodtray.hybrid.may_claim("google.com", "accounts.google.com")
+    assert !bloodtray.hybrid.may_claim("google.com", "com")
+    assert !bloodtray.hybrid.may_claim("google.com", "")
+}
+
+test "origins are spelled like a browser's, and need https" {
+    assert bloodtray.hybrid.origin("https", "accounts.google.com", 0) == .Some("https://accounts.google.com")
+    assert bloodtray.hybrid.origin("https", "a.com", 8443) == .Some("https://a.com:8443")
+    assert bloodtray.hybrid.origin("http", "localhost", 8080) == .Some("http://localhost:8080")
+    assert bloodtray.hybrid.origin("http", "a.com", 0) is .None
+    assert bloodtray.hybrid.origin("https", "", 0) is .None
+}
+
+test "the client data is the text sites expect" {
+    assert bloodtray.hybrid.client_data(hex("fbff"), "https://a.com") == "{\"type\":\"webauthn.get\",\"challenge\":\"-_8\",\"origin\":\"https://a.com\",\"crossOrigin\":false}"
+}
+
+test "the request for a signature is canonical CBOR" {
+    let sent = bloodtray.hybrid.get_assertion("a.com", "x", [hex("0102")], true)
+    let hash = std.enc.hex_str(std.crypto.sha256(std.bytes.of_str("x")))
+    assert std.enc.hex_str(sent) == "02a40165612e636f6d025820${hash}0381a262696442010264747970656a7075626c69632d6b657905a2627570f5627576f5"
+}
+
+test "answers of the phone" {
+    let none: Vec<Vec<u8>> = []
+    // {1: {"id": h'0102', "type": "public-key"}, 2: h'aa', 3: h'bb', 4: {"id": h'cc'}}
+    let a = bloodtray.hybrid.read_assertion(hex("00a401a262696442010264747970656a7075626c69632d6b65790241aa0341bb04a162696441cc"), none)?
+    assert a.id == hex("0102") && a.auth_data == hex("aa") && a.signature == hex("bb") && a.user == .Some(hex("cc"))
+    // Without an id, the only passkey asked for
+    let b = bloodtray.hybrid.read_assertion(hex("00a20241aa0341bb"), [hex("09")])?
+    assert b.id == hex("09") && b.user is .None
+    assert (try bloodtray.hybrid.read_assertion(hex("2e"), none)) is .Err(.NoPasskey)
+    assert (try bloodtray.hybrid.read_assertion(hex("27"), none)) is .Err(.Declined)
+    assert (try bloodtray.hybrid.read_assertion(hex("00a20241aa0341bb"), none)) is .Err(.Broken)
+    assert (try bloodtray.hybrid.read_assertion(hex(""), none)) is .Err(.Broken)
+}
