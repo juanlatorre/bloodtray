@@ -159,7 +159,27 @@ pub fn on_notification_click(info: bloodtray.mac.Obj) needs { bloodtray.mac.Live
     let .Some(serial) = serial_of(id) else { return }
     select_account(serial)
     select_tab(bloodtray.tabs.INBOX)
-    if bloodtray.route.is_google(link) && inbox_view(serial) is .Some(web) { load(web, link) }
+    if inbox_view(serial) is .Some(web) { open_mail(web, link) }
+}
+
+/// Opens the conversation of a feed link in the inbox. Gmail follows its own `#` address, so the page
+/// stays as it is. The link itself, which loads Gmail from scratch, is for a view that shows
+/// something else: the sign-in, or a page that has not arrived yet.
+priv fn open_mail(web: bloodtray.mac.Obj, link: str) needs { bloodtray.mac.Live, std.Unsafe } {
+    if !bloodtray.route.is_google(link) { return }
+    let .Some(hash) = bloodtray.route.conversation(link) else {
+        load(web, link)
+        return
+    }
+    // A block can keep an object, not a `str`
+    let kept = bloodtray.mac.Mac.retain(bloodtray.mac.ns(link))
+    let block = bloodtray.mac.Mac.result_block() { value, _ =>
+        let link = bloodtray.mac.text(.Some(bloodtray.mac.Mac.autorelease(kept)))
+        // The view may be gone by now
+        if bloodtray.mac.js_text(value) != .Some("open") && owner_of(web) is .Tab(_) { load(web, link) }
+    }
+    defer objc.once_block_release(move block)
+    eval(web, "location.href.startsWith(${std.json.encode(inbox_url())}) ? (location.hash = ${std.json.encode(hash)}, 'open') : ''", block)
 }
 
 // ---- updates ----

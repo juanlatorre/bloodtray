@@ -120,6 +120,19 @@ pub fn unwrap(url: str) -> str {
     if target.is_empty() { url.clone() } else { target }
 }
 
+/// Where Gmail's own page shows the conversation a feed link opens: the part of its address after
+/// the `#`, which changes without loading the page again.
+pub fn conversation(link: str) -> Option<str> {
+    let u = std.url.parse(link) catch { std.Malformed { .. } => return .None }
+    if u.host != "mail.google.com" { return .None }
+    let id = std.url.query_param(u.query.clone() ?? "", "message_id") ?? ""
+    for i in 0..id.len() {
+        let b = id.byte(i)
+        if !(b >= '0' && b <= '9') && !(b >= 'a' && b <= 'f') { return .None }
+    }
+    if id.is_empty() { .None } else { .Some("#inbox/$id") }
+}
+
 /// The editor that hosts a docs.google.com document. Anything else on that host (Forms, the
 /// editors' own popups) has none.
 pub fn doc_app(url: str) -> Option<App> {

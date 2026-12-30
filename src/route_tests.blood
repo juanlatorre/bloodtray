@@ -18,6 +18,13 @@ test "the redirector is unwrapped" {
     assert bloodtray.route.unwrap("nonsense") == "nonsense"
 }
 
+test "a feed link names a conversation of the open inbox" {
+    assert bloodtray.route.conversation("https://mail.google.com/mail?account_id=ana@example.com&message_id=18c0f3a9b2d4e567&view=conv&extsrc=atom") == .Some("#inbox/18c0f3a9b2d4e567")
+    assert bloodtray.route.conversation("https://mail.google.com/mail") is .None && bloodtray.route.conversation("") is .None
+    assert bloodtray.route.conversation("https://mail.google.com/mail?message_id=1a%27%2Fx") is .None
+    assert bloodtray.route.conversation("https://evil.com/mail?message_id=1a") is .None
+}
+
 test "documents map to their editor" {
     assert bloodtray.route.doc_app("https://docs.google.com/document/d/1a/edit") == .Some(.Docs)
     assert bloodtray.route.doc_app("https://docs.google.com/spreadsheets/d/1a/edit#gid=0") == .Some(.Sheets)
